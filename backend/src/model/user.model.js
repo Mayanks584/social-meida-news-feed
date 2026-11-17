@@ -1,7 +1,6 @@
 import mongoose, { Schema } from "mongoose";
-
-
-import bcrypt from "bcrypt"
+import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
 
 const userSchema = new Schema(
   {
@@ -66,35 +65,32 @@ userSchema.methods.isPasswordCorrect = async function(password) {
 }
 
 
-userSchema.methods.generateAcesstoken=function(){
-  return jwt.sign({
-    _id:this._id,
-    email:this.email,
-    fullname:this.fullname,
-    username:this.username
-  },
-  process.env.ACESS.TOKEN.SECRET.KEY,
-  {
-    expire:process.env.ACESS.TOKEN.SECRET.EXPIRY
-  }
-)
+userSchema.methods.generateAcesstoken = function () {
+  return jwt.sign(
+    {
+      _id: this._id,
+      email: this.email,
+      name: this.name,
+      username: this.username,
+    },
+    process.env.ACCESS_TOKEN_SECRET,
+    {
+      expiresIn: process.env.ACCESS_TOKEN_EXPIRY || "1d",
+    }
+  );
+};
 
-}
-
-userSchema.methods.generateRefreshToken=function(){
-  return jwt.sign({
-    _id:this._id,
-
-  },
-  process.env.REFRESH.TOKEN.SECRET.KEY,
-
-  {
-    expire:process.env.REFRESH.TOKEN.SECRET.EXPIRY
-  }
-
-
-)
-}
+userSchema.methods.generateRefreshToken = function () {
+  return jwt.sign(
+    {
+      _id: this._id,
+    },
+    process.env.REFRESH_TOKEN_SECRET,
+    {
+      expiresIn: process.env.REFRESH_TOKEN_EXPIRY || "15d",
+    }
+  );
+};
 
 export const User = mongoose.model("User", userSchema);
 export { User as Users };

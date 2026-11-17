@@ -1,0 +1,49 @@
+import express from "express"
+import cors from 'cors'
+import cookieParser from "cookie-parser"
+import path from "path"
+import { fileURLToPath } from "url"
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express()
+
+
+app.use(cors({
+    origin: process.env.CORS || "http://localhost:3000",
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+    credentials: true,
+}));
+
+app.use(express.json());
+
+app.use(express.urlencoded({ extended: true }));
+app.use(express.static(path.resolve(__dirname, "../public")));
+
+app.use(cookieParser());
+
+import UserRoute from "./routes/user.route.js";
+
+app.use("/api/v1/users", UserRoute);
+
+// Global JSON error handling middleware for ApiError and MongoDB errors
+app.use((err, req, res, next) => {
+    let statusCode = err.statuscode || err.statusCode || 500;
+    let message = err.message || "Internal Server Error";
+
+    if (err.code === 11000) {
+        statusCode = 409;
+        const field = Object.keys(err.keyValue || {})[0] || "field";
+        message = `An account with that ${field} already exists.`;
+    }
+
+    return res.status(statusCode).json({
+        statusCode,
+        success: false,
+        message,
+        errors: err.error || [],
+    });
+});
+
+export {app}

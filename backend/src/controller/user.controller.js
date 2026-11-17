@@ -21,6 +21,8 @@ const registeruser = asynchandler(async (req,res)=> {
 
     const { username, email, password, name, fullname } = req.body;
     const finalName = name || fullname;
+    const normalizedUsername = username?.toLowerCase().trim();
+    const normalizedEmail = email?.toLowerCase().trim();
 
     /*
 
@@ -31,7 +33,7 @@ const registeruser = asynchandler(async (req,res)=> {
     */
     
     if (
-        [username, email, finalName, password].some((field) => !field || field?.trim() === "")
+        [normalizedUsername, normalizedEmail, finalName, password].some((field) => !field || field?.trim() === "")
     ) {
         throw new ApiError(400, "all fields are required");
     }
@@ -41,17 +43,17 @@ const registeruser = asynchandler(async (req,res)=> {
 
     const existuser = await User.findOne(
         {
-            $or: [{username}, {email}]
+            $or: [{ username: normalizedUsername }, { email: normalizedEmail }]
         }
     );
     
     if (existuser) {
-        throw new ApiError(409, "user already existed");
+        throw new ApiError(409, "User with this username or email already exists");
     }
 
     const createuser = await User.create({
-        username,
-        email,
+        username: normalizedUsername,
+        email: normalizedEmail,
         password,
         name: finalName,
     });

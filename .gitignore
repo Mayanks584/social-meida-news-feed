@@ -1,4 +1,25 @@
+# Dependencies
+node_modules/
+
+# Environment variables
 .env
-node_modules
+*.env
+backend/.env
+frontend/.env
+
+# Production builds
+dist/
+build/
+
+# Skills and agent metadata
 skills-lock.json
 gravitas
+.agents/
+
+# System files
+.DS_Store
+
+.agents/
+
+# System files
+.DS_Store
