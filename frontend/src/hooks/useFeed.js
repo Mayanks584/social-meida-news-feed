@@ -40,11 +40,17 @@ export function useFeed(feedType = 'for-you') {
         setError(null);
       } catch (err) {
         if (err.name !== 'CanceledError' && err.code !== 'ERR_CANCELED') {
-          setError(
-            err.response?.data?.message ||
-              err.message ||
-              'Unable to connect to the feed service. Please ensure the backend is running.'
-          );
+          // If backend doesn't have feed endpoint yet, don't block the UI
+          if (err.response?.status === 404) {
+            setPosts([]);
+            setError(null);
+          } else {
+            setError(
+              err.response?.data?.message ||
+                err.message ||
+                'Unable to connect to the feed service. Please ensure the backend is running.'
+            );
+          }
         }
       } finally {
         setIsLoading(false);

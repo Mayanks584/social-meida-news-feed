@@ -22,11 +22,15 @@ export function AuthProvider({ children }) {
           const freshUser = await authService.getCurrentUser();
           if (freshUser) setUser(freshUser);
         } catch {
-          // Token invalid or expired, gracefully reset
-          setUser(null);
-          setToken(null);
-          localStorage.removeItem('accessToken');
-          localStorage.removeItem('user');
+          // If getCurrentUser is not implemented or fails, keep existing saved user
+          const saved = localStorage.getItem('user');
+          if (saved) {
+            try {
+              setUser(JSON.parse(saved));
+            } catch {
+              setUser(null);
+            }
+          }
         }
       }
       setIsLoading(false);

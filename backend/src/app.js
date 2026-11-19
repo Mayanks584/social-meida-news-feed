@@ -3,6 +3,7 @@ import cors from 'cors'
 import cookieParser from "cookie-parser"
 import path from "path"
 import { fileURLToPath } from "url"
+import UserRoute from "./routes/user.route.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -23,7 +24,7 @@ app.use(express.static(path.resolve(__dirname, "../public")));
 
 app.use(cookieParser());
 
-import UserRoute from "./routes/user.route.js";
+
 
 app.use("/api/v1/users", UserRoute);
 

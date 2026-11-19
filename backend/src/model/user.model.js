@@ -6,14 +6,14 @@ const userSchema = new Schema(
   {
     username: {
       type: String,
-      required: true,
+      required: [true, "Username is required"],
       unique: true,
       trim: true,
       lowercase: true,
     },
     email: {
       type: String,
-      required: true,
+      required: [true, "Email is required"],
       unique: true,
       trim: true,
       lowercase: true,
@@ -24,25 +24,32 @@ const userSchema = new Schema(
     },
     name: {
       type: String,
-      required: true,
+      required: [true, "Name is required"],
       trim: true,
     },
     avatarUrl: {
       type: String,
-      // require:true,
+      default: "",
     },
     bio: {
       type: String,
       default: "",
       trim: true,
+      maxlength: 160,
     },
-    roles: {
-      type: [String],
-      enum: ["user", "moderator", "admin"],
-      default: ["user"],
+    followersCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    followingCount: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     refreshToken: {
       type: String,
+      default: null,
     },
   },
   {
@@ -50,22 +57,30 @@ const userSchema = new Schema(
   }
 );
 
+/*
+
+Users ke username aur name ko search karne ke liye ek shortcut list (index) bana ke 
+
+rakhna, taaki jab koi user search kare to fast result mile."
+
+this thing work in my explore page when i seach the people 
+
+
+*/
+
 userSchema.index({ username: "text", name: "text" });
 
-userSchema.pre("save",async function () {
-  if(this.isModified("password")){
-    this.password = await bcrypt.hash(this.password,10)
+userSchema.pre("save", async function () {
+  if (this.isModified("password")) {
+    this.password = await bcrypt.hash(this.password, 10);
   }
-})
+});
 
-userSchema.methods.isPasswordCorrect = async function(password) {
-  
+userSchema.methods.isPasswordCorrect = async function (password) {
+  return await bcrypt.compare(password, this.password);
+};
 
-  return await bcrypt.compare(password,this.password)
-}
-
-
-userSchema.methods.generateAcesstoken = function () {
+userSchema.methods.generateAccessToken = function () {
   return jwt.sign(
     {
       _id: this._id,
@@ -94,3 +109,4 @@ userSchema.methods.generateRefreshToken = function () {
 
 export const User = mongoose.model("User", userSchema);
 export { User as Users };
+export default User;

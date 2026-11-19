@@ -92,7 +92,14 @@ export function PostComposer({ onPostCreated, isModal = false, onCloseModal }) {
       }
 
       if (onPostCreated && createdPost) {
-        onPostCreated(createdPost);
+        const enrichedPost = {
+          ...createdPost,
+          authorId:
+            typeof createdPost.authorId === 'object' && createdPost.authorId !== null
+              ? createdPost.authorId
+              : user,
+        };
+        onPostCreated(enrichedPost);
       }
       if (isModal && onCloseModal) {
         onCloseModal();

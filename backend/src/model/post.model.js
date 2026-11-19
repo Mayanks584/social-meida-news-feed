@@ -9,21 +9,21 @@ const postSchema = new Schema(
     },
     content: {
       type: String,
-      required: true,
+      default: "",
       trim: true,
+      maxlength: [280, "Post content cannot exceed 280 characters"],
     },
     media: {
       type: [String],
       default: [],
+      validate: {
+        validator: (arr) => arr.length <= 4,
+        message: "A post can have at most 4 media items",
+      },
     },
     tags: {
       type: [String],
       default: [],
-    },
-    privacy: {
-      type: String,
-      enum: ["public", "followers", "private"],
-      default: "public",
     },
     likeCount: {
       type: Number,
@@ -40,6 +40,15 @@ const postSchema = new Schema(
     timestamps: true,
   }
 );
+
+// Frontend allows text-only, media-only, or text+media posts — reject only when both are empty
+postSchema.pre("validate", function () {
+  const hasContent = Boolean(this.content && this.content.trim().length > 0);
+  const hasMedia = Array.isArray(this.media) && this.media.length > 0;
+  if (!hasContent && !hasMedia) {
+    this.invalidate("content", "Post must contain text content or at least one media item");
+  }
+});
 
 postSchema.index({ authorId: 1, createdAt: -1 });
 postSchema.index({ createdAt: -1 });

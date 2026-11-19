@@ -1,12 +1,48 @@
 import { Router } from "express";
 
 import {
-    registeruser
+    register,loginuser,
+    changepassword
 } from "../controller/user.controller.js"
+
+import {
+    newpostandvideo,
+    getallpost
+} from "../controller/post.controller.js"
+
+import {auth} from "../middleware/Auth.middlerware.js"
+
+import { upload } from "../middleware/multer.js"
 
 const router = Router();
 
-router.route("/register").post(registeruser)
+router.route("/register").post(register)
+
+router.route("/login").post(loginuser)
+
+router.route("/post").post(
+    auth,
+    upload.fields([
+        {
+            name: "media",
+            maxCount: 5,
+        },
+        {
+            name: "post",
+            maxCount: 5,
+        },
+        {
+            name: "content",
+            maxCount: 5,
+        },
+    ]),
+    newpostandvideo
+);
+
+    router.route("/changepassword").post(auth,changepassword)
+
+    router.route("/feed").get(getallpost);
+    router.route("/post").get(getallpost);
 
 export default router
 
