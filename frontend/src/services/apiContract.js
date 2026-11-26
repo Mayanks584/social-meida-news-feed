@@ -71,7 +71,7 @@ export const API_ENDPOINTS = {
   TOGGLE_FOLLOW: (userId) => `/users/${userId}/follow`,
   TRENDING: '/explore/trending',
   SEARCH_POSTS: '/search/posts',
-  SEARCH_USERS: '/search/users',
+  SEARCH_USERS: '/users/search',
   NOTIFICATIONS: '/notifications',
   BOOKMARKS: '/bookmarks',
 };

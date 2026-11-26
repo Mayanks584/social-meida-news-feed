@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { userService } from '../services/userService';
 import { PostCard } from '../components/feed/PostCard';
@@ -8,6 +8,7 @@ import { ErrorMessage } from '../components/common/ErrorMessage';
 import { Avatar } from '../components/common/Avatar';
 
 export function Explore() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQuery = searchParams.get('q') || '';
   const [query, setQuery] = useState(initialQuery);
@@ -15,6 +16,23 @@ export function Explore() {
   const [userResults, setUserResults] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
+
+  // Live search as user types (debounced 300ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const trimmed = query.trim();
+      const currentQ = searchParams.get('q') || '';
+      if (trimmed !== currentQ) {
+        if (trimmed) {
+          setSearchParams({ q: trimmed }, { replace: true });
+        } else {
+          setSearchParams({}, { replace: true });
+        }
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [query]);
 
   useEffect(() => {
     const activeQ = searchParams.get('q');
@@ -98,7 +116,11 @@ export function Explore() {
                 </h3>
                 <div className="divide-y divide-neutral-800/80 rounded-2xl border border-neutral-800 bg-neutral-950/60 overflow-hidden">
                   {userResults.map((u) => (
-                    <div key={u._id} className="flex items-center gap-3 p-3">
+                    <div
+                      key={u._id}
+                      onClick={() => navigate(`/profile/${u._id}`)}
+                      className="flex items-center gap-3 p-3 hover:bg-neutral-900/60 cursor-pointer transition-colors"
+                    >
                       <Avatar
                         src={u.avatarUrl}
                         name={u.name}

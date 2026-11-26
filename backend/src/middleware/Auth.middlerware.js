@@ -15,9 +15,11 @@ const auth = asynchandler(async (req, res, next) => {
         }
 
         // return the data of user of same access token and now decode has user data
+
         const decode = jwt.verify(token, process.env.ACCESS_TOKEN_SECRET);
 
         // reconfirmation if the user exists or not
+        
         const user = await User.findById(decode?._id).select("-password -refreshToken");
 
         if (!user) {

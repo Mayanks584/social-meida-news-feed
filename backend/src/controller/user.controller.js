@@ -7,6 +7,7 @@ import { asynchandler } from "../utils/asynchandler.js";
 
 import {User} from "../model/user.model.js"
 
+import { Post } from "../model/post.model.js";
 
 // const registeruser = asynchandler(async (req,res)=> {
 
@@ -286,15 +287,83 @@ const changepassword = asynchandler(async(req,res)=>{
 //         "user id"
 //     )
 // })
-export{
+
+
+const userprofile = asynchandler(async (req, res) => {
+    const userid = req.params.id;
+
+    const user = await User.findById(userid).select("-password -refreshToken");
+
+    if (!user) {
+        throw new ApiError(404, "User not found");
+    }
+
+    const posts = await Post.find({ authorId: userid })
+        .sort({ createdAt: -1 })
+        .populate("authorId", "name username avatarUrl");
+
+    return res.status(200).json(
+        new apiresponse(
+            200,
+            { user, posts },
+            "User profile fetched successfully"
+        )
+    );
+});
+
+const logout = asynchandler(async(req,res)=>{
+
+    /*
+
+    to vo obvi login hoga hi to acess token se id find user bhi find 
+
+    jab vo logout kare to uska acess token remove kar dege or usko naya acesss token dege 
+
+
+    */
+    
+    await User.findByIdAndUpdate(
+        req.user._id,
+        {
+            $unset:{
+                refreshToken:1
+            }
+        },
+        {
+            new:true
+        }
+    )
+
+    const options = {
+        httpOnly:true,
+        secure:true
+    }
+
+    return res
+        .status(200)
+        .clearCookie("accessToken", options)
+        .clearCookie("refreshToken", options)
+        .json(
+            new apiresponse(
+                200,
+                {},
+                "user is logout"
+            )
+        );
+
+
+})
+
+
+
+export {
     register,
     loginuser,
     changepassword,
-    // getuserprofile,
+    userprofile,
+    logout,
 
-
-    
-}
+};
 
 
 /*

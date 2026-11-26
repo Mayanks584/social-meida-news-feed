@@ -81,6 +81,15 @@ const getallpost = asynchandler(async (req, res) => {
     );
 });
 
+
+
+// const deletepost = asynchandler(async(req,res)=>{
+
+    
+
+
+// })
+
 export {
     newpostandvideo,
     getallpost,

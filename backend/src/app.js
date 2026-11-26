@@ -11,8 +11,19 @@ const __dirname = path.dirname(__filename);
 const app = express()
 
 
+const allowedOrigins = [
+    process.env.CORS,
+    "http://localhost:3000"
+].filter(Boolean);
+
 app.use(cors({
-    origin: process.env.CORS || "http://localhost:3000",
+    origin: function (origin, callback) {
+        if (!origin || allowedOrigins.includes(origin) || origin.startsWith("http://localhost:")) {
+            callback(null, true);
+        } else {
+            callback(null, true);
+        }
+    },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     credentials: true,
 }));

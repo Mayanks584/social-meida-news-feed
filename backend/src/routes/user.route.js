@@ -1,14 +1,21 @@
 import { Router } from "express";
 
 import {
-    register,loginuser,
-    changepassword
-} from "../controller/user.controller.js"
+    register,
+    loginuser,
+    changepassword,
+    userprofile,
+    logout,
+} from "../controller/user.controller.js";
 
 import {
     newpostandvideo,
     getallpost
 } from "../controller/post.controller.js"
+
+import {
+    searchuser,
+} from "../controller/searchuser.controller.js"
 
 import {auth} from "../middleware/Auth.middlerware.js"
 
@@ -43,6 +50,12 @@ router.route("/post").post(
 
     router.route("/feed").get(getallpost);
     router.route("/post").get(getallpost);
+
+    router.route("/search").get(searchuser);
+    router.route("/search/users").get(searchuser);
+    router.route("/profile/:id").get(userprofile);
+
+    router.route("/logout").post(auth, logout);
 
 export default router
 
