@@ -12,7 +12,7 @@ dotenv.config({
     path: path.resolve(__dirname, "../../.env"),
 });
 
-const uploadoncloudinary = async (localfilepath) => {
+const uploadoncloudinary = async (localfilepath, resourceType = "auto") => {
     try {
         if (!localfilepath) {
             return null;
@@ -24,9 +24,18 @@ const uploadoncloudinary = async (localfilepath) => {
             api_secret: process.env.CLOUD_API_SECRET,
         });
 
-        const response = await cloudinary.uploader.upload(localfilepath, {
-            resource_type: "auto",
-        });
+        const options = {
+            resource_type: resourceType,
+            timeout: 180000,
+        };
+
+        const response =
+            resourceType === "video"
+                ? await cloudinary.uploader.upload_large(localfilepath, {
+                      ...options,
+                      chunk_size: 2000000,
+                  })
+                : await cloudinary.uploader.upload(localfilepath, options);
 
         if (fs.existsSync(localfilepath)) {
             fs.unlinkSync(localfilepath);
@@ -40,8 +49,32 @@ const uploadoncloudinary = async (localfilepath) => {
             fs.unlinkSync(localfilepath);
         }
 
+        throw error;
+    }
+};
+
+const deleteFromCloudinary = async (mediaUrl) => {
+    try {
+        if (!mediaUrl) return null;
+
+        cloudinary.config({
+            cloud_name: process.env.CLOUD_NAME,
+            api_key: process.env.CLOUD_API_KEY,
+            api_secret: process.env.CLOUD_API_SECRET,
+        });
+
+        const resourceType = mediaUrl.includes("/video/upload/") ? "video" : "image";
+        const match = mediaUrl.match(/\/upload\/(?:v\d+\/)?(.+?)(?:\.[^.]+)?$/);
+        const publicId = match?.[1];
+        if (!publicId) return null;
+
+        return await cloudinary.uploader.destroy(publicId, {
+            resource_type: resourceType,
+        });
+    } catch (error) {
+        console.error("Cloudinary delete error:", error);
         return null;
     }
 };
 
-export { uploadoncloudinary };
+export { uploadoncloudinary, deleteFromCloudinary };

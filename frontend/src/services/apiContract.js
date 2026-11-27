@@ -65,7 +65,7 @@ export const API_ENDPOINTS = {
   SUGGESTED_USERS: '/users/suggested',
   FEED: '/users/feed',
   POSTS: '/users/post',
-  POST_DETAIL: (id) => `/posts/${id}`,
+  POST_DETAIL: (id) => `/users/posts/${id}`,
   TOGGLE_LIKE: '/likes/toggle',
   COMMENTS: (postId) => `/posts/${postId}/comments`,
   TOGGLE_FOLLOW: (userId) => `/users/${userId}/follow`,

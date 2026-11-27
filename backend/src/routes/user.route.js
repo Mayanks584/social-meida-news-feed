@@ -10,7 +10,10 @@ import {
 
 import {
     newpostandvideo,
-    getallpost
+    getallpost,
+    deletepost,
+
+    
 } from "../controller/post.controller.js"
 
 import {
@@ -56,6 +59,8 @@ router.route("/post").post(
     router.route("/profile/:id").get(userprofile);
 
     router.route("/logout").post(auth, logout);
+
+    router.route("/posts/:id").delete(auth, deletepost);
 
 export default router
 

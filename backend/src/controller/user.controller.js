@@ -330,7 +330,7 @@ const logout = asynchandler(async(req,res)=>{
             }
         },
         {
-            new:true
+            returnDocument: 'after'
         }
     )
 

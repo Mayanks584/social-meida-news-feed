@@ -25,8 +25,8 @@ export function PostMedia({ media = [] }) {
   return (
     <div
       className={cn(
-        'mt-3 overflow-hidden rounded-2xl border border-neutral-800/80 bg-neutral-950',
-        count === 1 && 'max-h-[500px]',
+        'mt-3 overflow-hidden rounded-2xl border border-neutral-800/80 bg-neutral-950 max-w-2xl',
+        count === 1 && 'max-h-[520px]',
         count === 2 && 'grid grid-cols-2 gap-1 max-h-[380px]',
         count === 3 && 'grid grid-cols-2 gap-1 max-h-[380px]',
         count >= 4 && 'grid grid-cols-2 gap-1 max-h-[420px]'
@@ -77,7 +77,10 @@ export function PostMedia({ media = [] }) {
               <img
                 src={url}
                 alt="Post attachment"
-                className="w-full h-full object-cover transition-opacity duration-200 hover:opacity-95"
+                className={cn(
+                  'w-full object-cover transition-opacity duration-200 hover:opacity-95',
+                  count === 1 ? 'max-h-[520px]' : 'h-full'
+                )}
                 loading="lazy"
               />
             )}

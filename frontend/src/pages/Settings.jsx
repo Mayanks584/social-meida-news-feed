@@ -11,7 +11,7 @@ export function Settings() {
         <h1 className="text-lg font-bold text-neutral-100">Settings</h1>
       </div>
 
-      <div className="p-4 space-y-6">
+      <div className="p-4 sm:p-6 space-y-6 max-w-3xl">
         {/* Account Info */}
         <section className="space-y-3">
           <h2 className="text-sm font-semibold text-neutral-300">Account</h2>

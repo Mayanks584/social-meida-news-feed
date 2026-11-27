@@ -10,7 +10,9 @@ import { ApiError } from "../utils/apierror.js";
 import { apiresponse } from "../utils/apiresponse.js";
 import { asynchandler } from "../utils/asynchandler.js";
 import { Post } from "../model/post.model.js";
-import { uploadoncloudinary } from "../utils/Cloudinary.js";
+import { uploadoncloudinary, deleteFromCloudinary } from "../utils/Cloudinary.js";
+import User from "../model/user.model.js";
+import { Like }  from "../model/like.model.js"
 
 const newpostandvideo = asynchandler(async (req, res) => {
     const content = typeof req.body.content === "string" ? req.body.content : "";
@@ -32,9 +34,19 @@ const newpostandvideo = asynchandler(async (req, res) => {
     // 2. Cloudinary pe upload karke URLs nikalna
     const mediaUrls = [];
     for (const file of filesToUpload) {
-        const cloudinaryResponse = await uploadoncloudinary(file.path);
-        if (cloudinaryResponse?.secure_url || cloudinaryResponse?.url) {
-            mediaUrls.push(cloudinaryResponse.secure_url || cloudinaryResponse.url);
+        const resourceType = file.mimetype?.startsWith("video/") ? "video" : "auto";
+        try {
+            const cloudinaryResponse = await uploadoncloudinary(file.path, resourceType);
+            if (cloudinaryResponse?.secure_url || cloudinaryResponse?.url) {
+                mediaUrls.push(cloudinaryResponse.secure_url || cloudinaryResponse.url);
+            }
+        } catch (err) {
+            throw new ApiError(
+                500,
+                err?.message ||
+                    err?.error?.message ||
+                    "Failed to upload image/video to Cloudinary. Please check Cloudinary configuration."
+            );
         }
     }
 
@@ -81,16 +93,175 @@ const getallpost = asynchandler(async (req, res) => {
     );
 });
 
+/*
 
+const deletepost = asynchandler(async(req,res)=>{   
 
-// const deletepost = asynchandler(async(req,res)=>{
 
     
+
+   step 1-  check is the user is login or not - done by auth 
+
+   step 2 -  check karo jo delete kar raha hai post vo same user ki hai ya nahi 
+
+        post id == author id 
+
+    
+
+    const user = req.params.id
+
+    const cuuser =await User.findById(user);
+
+    if(!cuuser){
+        throw new ApiError(200,"user not found")
+    }
+
+    const post = req.params.id
+
+    const cpost = await Post.findById(post)
+
+    if(!cpost){
+        throw new ApiError(200,"post is not found")
+    }
+
+   
+
+    if(cpost.authorId == cuuser.id){
+
+         for (const url of cpost.media || []) {
+        await deleteFromCloudinary(url);
+    }
+        await Post.deleteOne({authorId : cpost.authorId})
+
+    }
+
+
+    if(cpost){
+        throw new ApiError(400,"post is not delete")
+    }
+
+    return res.status(200).json(
+        new apiresponse(
+            200,
+            {},
+            "post is deleted"
+        )
+    )
+
+})
+Your auth middleware already gives you the logged-in user at req.user._id, 
+
+so you don't need User.findById(...) at all.
+
+if (cpost) will ALWAYS throw "post is not delete" cpost is a JS variable in memory.
+
+Deleting from MongoDB does not make cpost become null, so if (cpost) is always true and the res.status(200)
+
+line is unreachable.
+
+Post.deleteOne({ authorId: cpost.authorId }) deletes the wrong post If the user has 5 posts, 
+
+this deletes the first post by that author in MongoDB—not necessarily the post they clicked delete on. Use await cpost.deleteOne() or await Post.findByIdAndDelete(postId).
+
+Wrong error status codes & missing 403
+
+ApiError(200, ...) sends 200 OK for an error; use 404 for not found and 403 when someone tries
+
+to delete another user's post.
+
+
+jo bhi mongo me store hote hai vo heamhsha ik object me sote hote hai 
+
+
+In JavaScript, === / !== checks whether two objects are the exact same object in memory,
+
+not whether they have the same characters inside:
+
+Calling .toString() turns both into plain strings ("6735abc123"), so !== compares the actual ID text.
+*/
+
+
+const deletepost = asynchandler(async(req,res)=>{
+    const post = req.params.id
+
+    const findpost = await Post.findById(post)
+
+    if(!findpost){
+        throw new ApiError(400,"user does not have this post")
+    }
+
+    if (findpost.authorId.toString() !== req.user._id.toString()) {
+        throw new ApiError(403, "you are not allowed to delete that post");
+    }
+
+    for(const url of findpost.media || []){
+        await deleteFromCloudinary(url);
+    }
+
+    await findpost.deleteOne();
+
+    return res.status(200).json(
+        new apiresponse(
+            200,
+            {},
+            "post is deleted"
+        )
+    )
+})
+
+// const likebyuser = asynchandler(async(req,res)=>{
+
+//     const { targetId, targetType = "post"}=  req.body
+
+//     const user = await Like.findOneAndDelete({
+//         userId:req.user._id,
+//         targetId,
+//         targetType
+//     })
+
+//     if(user){s
+//         await Like.findById(
+//             req.user._id,
+//             {
+                
+//                     $inc: {
+//                         likeCount:-1
+//                     }
+//     },{
+//         returnDocument:'after'
+//     }
+// )
+//     }
+
+//    const like = await Like.create(
+//          req.user._id,
+//             {
+                
+//                     $inc: {
+//                         likeCount:1
+//                     }
+//     },{
+//         returnDocument:'after'
+//     }
+
+//     )
+
+//     return res.status(200).json(
+//         new apiresponse(
+//             200,
+//             like,
+//             "like sucessfully "
+//         )
+//     )
 
 
 // })
 
+
+
 export {
     newpostandvideo,
     getallpost,
+    deletepost,
+
 };

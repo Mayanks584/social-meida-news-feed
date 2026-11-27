@@ -105,7 +105,7 @@ export function PostCard({ post, onDelete }) {
 
           {/* Text Content */}
           {post.content && (
-            <p className="text-[15px] text-neutral-200 whitespace-pre-wrap leading-relaxed break-words mt-1">
+            <p className="text-[15px] text-neutral-200 whitespace-pre-wrap leading-relaxed break-words mt-1 max-w-3xl">
               {post.content}
             </p>
           )}

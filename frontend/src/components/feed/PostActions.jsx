@@ -66,7 +66,7 @@ export function PostActions({
   };
 
   return (
-    <div className="flex items-center justify-between mt-3 text-neutral-400 max-w-md -ml-2 text-xs select-none">
+    <div className="flex items-center justify-between mt-3 text-neutral-400 max-w-xl -ml-2 text-xs select-none">
       {/* Comments */}
       <button
         type="button"

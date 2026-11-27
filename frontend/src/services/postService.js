@@ -7,6 +7,7 @@ export const postService = {
     const isFormData = postData instanceof FormData;
     const response = await api.post(API_ENDPOINTS.POSTS, postData, {
       headers: isFormData ? { 'Content-Type': 'multipart/form-data' } : {},
+      timeout: isFormData ? 180000 : 10000,
     });
     return response.data?.data;
   },
