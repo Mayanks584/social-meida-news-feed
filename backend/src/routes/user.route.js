@@ -4,6 +4,8 @@ import {
     register,
     loginuser,
     changepassword,
+    getCurrentUser,
+    updateProfile,
     userprofile,
     logout,
 } from "../controller/user.controller.js";
@@ -11,6 +13,7 @@ import {
 import {
     newpostandvideo,
     getallpost,
+    getPostById,
     deletepost,
 
     
@@ -20,7 +23,19 @@ import {
     searchuser,
 } from "../controller/searchuser.controller.js"
 
-import {auth} from "../middleware/Auth.middlerware.js"
+import {
+    toggleFollow,
+    getFollowers,
+    getFollowing,
+    getSuggestedUsers,
+} from "../controller/follow.controller.js"
+
+import {
+    addComment,
+    getCommentsByPost,
+} from "../controller/comment.controller.js"
+
+import {auth, optionalAuth} from "../middleware/Auth.middlerware.js"
 
 import { upload } from "../middleware/multer.js"
 
@@ -50,17 +65,25 @@ router.route("/post").post(
 );
 
     router.route("/changepassword").post(auth,changepassword)
+    router.route("/current-user").get(auth, getCurrentUser);
+    router.route("/profile").patch(auth, upload.single("avatar"), updateProfile);
 
-    router.route("/feed").get(getallpost);
-    router.route("/post").get(getallpost);
+    router.route("/feed").get(optionalAuth, getallpost);
+    router.route("/post").get(optionalAuth, getallpost);
 
     router.route("/search").get(searchuser);
     router.route("/search/users").get(searchuser);
-    router.route("/profile/:id").get(userprofile);
+    router.route("/suggested").get(optionalAuth, getSuggestedUsers);
+    router.route("/profile/:id").get(optionalAuth, userprofile);
+
+    router.route("/:id/follow").post(auth, toggleFollow);
+    router.route("/:id/followers").get(optionalAuth, getFollowers);
+    router.route("/:id/following").get(optionalAuth, getFollowing);
 
     router.route("/logout").post(auth, logout);
 
-    router.route("/posts/:id").delete(auth, deletepost);
+    router.route("/posts/:id").get(optionalAuth, getPostById).delete(auth, deletepost);
+    router.route("/posts/:postId/comments").get(optionalAuth, getCommentsByPost).post(auth, addComment);
 
 export default router
 

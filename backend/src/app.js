@@ -4,6 +4,10 @@ import cookieParser from "cookie-parser"
 import path from "path"
 import { fileURLToPath } from "url"
 import UserRoute from "./routes/user.route.js";
+import PostRoute from "./routes/post.route.js";
+import LikeRoute from "./routes/like.route.js";
+import CommentRoute from "./routes/comment.route.js";
+import NotificationRoute from "./routes/notification.route.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -38,6 +42,10 @@ app.use(cookieParser());
 
 
 app.use("/api/v1/users", UserRoute);
+app.use("/api/v1/posts", PostRoute);
+app.use("/api/v1/likes", LikeRoute);
+app.use("/api/v1/comments", CommentRoute);
+app.use("/api/v1/notifications", NotificationRoute);
 
 // Global JSON error handling middleware for ApiError and MongoDB errors
 app.use((err, req, res, next) => {
@@ -47,7 +55,9 @@ app.use((err, req, res, next) => {
     if (err.code === 11000) {
         statusCode = 409;
         const field = Object.keys(err.keyValue || {})[0] || "field";
-        message = `An account with that ${field} already exists.`;
+        message = `Duplicate value for ${field}.`;
+    } else if (err.name === "ValidationError" || err.name === "CastError") {
+        statusCode = 400;
     }
 
     return res.status(statusCode).json({

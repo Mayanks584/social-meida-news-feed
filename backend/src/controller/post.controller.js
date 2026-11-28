@@ -12,7 +12,14 @@ import { asynchandler } from "../utils/asynchandler.js";
 import { Post } from "../model/post.model.js";
 import { uploadoncloudinary, deleteFromCloudinary } from "../utils/Cloudinary.js";
 import User from "../model/user.model.js";
-import { Like }  from "../model/like.model.js"
+import { Like } from "../model/like.model.js";
+import { Comment } from "../model/comment.model.js";
+import { Follow } from "../model/follow.model.js";
+import { Bookmark } from "../model/bookmark.model.js";
+import { Notification } from "../model/notification.model.js";
+import { assertValidObjectId } from "../utils/validation.js";
+import { enrichPostsWithUserState } from "../utils/postEnrichment.js";
+import { notifyMentionedUsers } from "../utils/notification.helper.js";
 
 const newpostandvideo = asynchandler(async (req, res) => {
     const content = typeof req.body.content === "string" ? req.body.content : "";
@@ -78,18 +85,101 @@ const newpostandvideo = asynchandler(async (req, res) => {
         throw new ApiError(500, "Something went wrong while creating the post");
     }
 
+    await newPost.populate("authorId", "name username avatarUrl");
+
+    await notifyMentionedUsers({
+        text: trimmedContent,
+        initiatorId: authorId,
+        targetId: newPost._id,
+    });
+
+    const postData = {
+        ...(typeof newPost.toObject === "function" ? newPost.toObject() : newPost),
+        isLiked: false,
+        isBookmarked: false,
+    };
+
     return res.status(201).json(
-        new apiresponse(201, newPost, "Post created successfully")
+        new apiresponse(201, postData, "Post created successfully")
     );
 });
 
 const getallpost = asynchandler(async (req, res) => {
-    const posts = await Post.find()
-        .sort({ createdAt: -1 })
+    const { type = "for-you", cursor, limit } = req.query;
+    const rawLimit = Number.parseInt(limit, 10);
+    const parsedLimit = Math.min(50, Math.max(1, Number.isNaN(rawLimit) ? 20 : rawLimit));
+
+    const filter = {};
+
+    if (type === "following") {
+        if (!req.user?._id) {
+            return res.status(200).json(
+                new apiresponse(
+                    200,
+                    { posts: [], nextCursor: null, hasMore: false },
+                    "Posts fetched successfully"
+                )
+            );
+        }
+
+        const followeeIds = await Follow.find({
+            followerId: req.user._id,
+        }).distinct("followeeId");
+
+        if (followeeIds.length === 0) {
+            return res.status(200).json(
+                new apiresponse(
+                    200,
+                    { posts: [], nextCursor: null, hasMore: false },
+                    "Posts fetched successfully"
+                )
+            );
+        }
+
+        filter.authorId = { $in: followeeIds };
+    }
+
+    if (cursor) {
+        assertValidObjectId(cursor, "cursor");
+        filter._id = { $lt: cursor };
+    }
+
+    const docs = await Post.find(filter)
+        .sort({ _id: -1 })
+        .limit(parsedLimit + 1)
         .populate("authorId", "name username avatarUrl");
 
+    const hasMore = docs.length > parsedLimit;
+    const pageDocs = hasMore ? docs.slice(0, parsedLimit) : docs;
+    const enrichedPosts = await enrichPostsWithUserState(pageDocs, req.user?._id);
+    const nextCursor = pageDocs.length > 0 ? pageDocs[pageDocs.length - 1]._id : null;
+
     return res.status(200).json(
-        new apiresponse(200, { posts }, "Posts fetched successfully")
+        new apiresponse(
+            200,
+            { posts: enrichedPosts, nextCursor, hasMore },
+            "Posts fetched successfully"
+        )
+    );
+});
+
+const getPostById = asynchandler(async (req, res) => {
+    const postId = req.params.id;
+    assertValidObjectId(postId, "post ID");
+
+    const post = await Post.findById(postId).populate(
+        "authorId",
+        "name username avatarUrl"
+    );
+
+    if (!post) {
+        throw new ApiError(404, "Post not found");
+    }
+
+    const [enrichedPost] = await enrichPostsWithUserState([post], req.user?._id);
+
+    return res.status(200).json(
+        new apiresponse(200, enrichedPost, "Post fetched successfully")
     );
 });
 
@@ -183,11 +273,12 @@ Calling .toString() turns both into plain strings ("6735abc123"), so !== compare
 
 const deletepost = asynchandler(async(req,res)=>{
     const post = req.params.id
+    assertValidObjectId(post, "post ID");
 
     const findpost = await Post.findById(post)
 
     if(!findpost){
-        throw new ApiError(400,"user does not have this post")
+        throw new ApiError(404,"Post not found")
     }
 
     if (findpost.authorId.toString() !== req.user._id.toString()) {
@@ -198,7 +289,19 @@ const deletepost = asynchandler(async(req,res)=>{
         await deleteFromCloudinary(url);
     }
 
-    await findpost.deleteOne();
+    const postComments = await Comment.find({ postId: findpost._id }).select("_id").lean();
+    const commentIds = postComments.map((c) => c._id);
+
+    await Promise.all([
+        Comment.deleteMany({ postId: findpost._id }),
+        Like.deleteMany({ targetType: "post", targetId: findpost._id }),
+        commentIds.length > 0
+            ? Like.deleteMany({ targetType: "comment", targetId: { $in: commentIds } })
+            : Promise.resolve(),
+        Bookmark.deleteMany({ postId: findpost._id }),
+        Notification.deleteMany({ targetId: findpost._id }),
+        findpost.deleteOne(),
+    ]);
 
     return res.status(200).json(
         new apiresponse(
@@ -262,6 +365,7 @@ const deletepost = asynchandler(async(req,res)=>{
 export {
     newpostandvideo,
     getallpost,
+    getPostById,
     deletepost,
 
 };

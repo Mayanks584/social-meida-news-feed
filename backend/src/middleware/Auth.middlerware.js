@@ -3,12 +3,15 @@ import { asynchandler } from "../utils/asynchandler.js";
 import jwt from "jsonwebtoken";
 import { User } from "../model/user.model.js";
 
+const extractToken = (req) => {
+    const authHeader = req.header("Authorization");
+    const bearerToken = authHeader?.replace(/^Bearer\s+/i, "").trim();
+    return req.cookies?.accessToken || req.cookies?.acesstoken || bearerToken || null;
+};
+
 const auth = asynchandler(async (req, res, next) => {
     try {
-        const token =
-            req.cookies?.accessToken ||
-            req.cookies?.acesstoken ||
-            req.header("Authorization")?.replace("Bearer ","");
+        const token = extractToken(req);
 
         if (!token) {
             throw new ApiError(401, "Unauthorized request - Token not found");
@@ -38,4 +41,22 @@ const auth = asynchandler(async (req, res, next) => {
     }
 });
 
-export { auth };
+const optionalAuth = asynchandler(async (req, res, next) => {
+    const token = extractToken(req);
+    if (!token) {
+        req.user = null;
+        return next();
+    }
+
+    try {
+        const decode = jwt.verify(token, process.env.ACCESS_TOKEN_SECRET);
+        const user = await User.findById(decode?._id).select("-password -refreshToken");
+        req.user = user || null;
+    } catch {
+        req.user = null;
+    }
+
+    return next();
+});
+
+export { auth, optionalAuth };

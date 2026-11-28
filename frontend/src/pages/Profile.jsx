@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { Calendar, Link2 } from 'lucide-react';
 import { userService } from '../services/userService';
 import { interactionService } from '../services/interactionService';
@@ -12,6 +12,7 @@ import { useAuth } from '../hooks/useAuth';
 
 export function Profile() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { user: currentUser } = useAuth();
   const [profile, setProfile] = useState(null);
   const [posts, setPosts] = useState([]);
@@ -78,7 +79,11 @@ export function Profile() {
               className="ring-4 ring-black"
             />
             {isSelf ? (
-              <Button variant="outline" size="sm">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate('/settings')}
+              >
                 Edit profile
               </Button>
             ) : (

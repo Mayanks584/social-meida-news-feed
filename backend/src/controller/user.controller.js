@@ -5,9 +5,12 @@ import { asynchandler } from "../utils/asynchandler.js";
 
 
 
-import {User} from "../model/user.model.js"
-
+import { User } from "../model/user.model.js";
 import { Post } from "../model/post.model.js";
+import { Follow } from "../model/follow.model.js";
+import { assertValidObjectId } from "../utils/validation.js";
+import { enrichPostsWithUserState } from "../utils/postEnrichment.js";
+import { uploadoncloudinary, deleteFromCloudinary } from "../utils/Cloudinary.js";
 
 // const registeruser = asynchandler(async (req,res)=> {
 
@@ -218,12 +221,23 @@ const loginuser = asynchandler(async(req,res)=>{
         );
 });
 
-const changepassword = asynchandler(async(req,res)=>{
-
-    const { oldpassword, newpassword } = req.body;
+const changepassword = asynchandler(async (req, res) => {
+    const oldpassword = req.body?.oldpassword ?? req.body?.oldPassword;
+    const newpassword = req.body?.newpassword ?? req.body?.newPassword;
 
     if (!oldpassword || !newpassword) {
         throw new ApiError(400, "Old password and new password are required");
+    }
+
+    if (newpassword.length < 7 || !/[^a-zA-Z0-9]/.test(newpassword)) {
+        throw new ApiError(
+            400,
+            "New password must be at least 7 characters and contain a special character"
+        );
+    }
+
+    if (oldpassword === newpassword) {
+        throw new ApiError(400, "New password must be different from your current password");
     }
 
     const user = await User.findById(req.user?._id);
@@ -246,6 +260,101 @@ const changepassword = asynchandler(async(req,res)=>{
             200,
             {},
             "Password changed successfully"
+        )
+    );
+});
+
+const getCurrentUser = asynchandler(async (req, res) => {
+    return res.status(200).json(
+        new apiresponse(200, { user: req.user }, "Current user fetched successfully")
+    );
+});
+
+const updateProfile = asynchandler(async (req, res) => {
+    const userId = req.user?._id;
+    const user = await User.findById(userId);
+
+    if (!user) {
+        throw new ApiError(404, "User not found");
+    }
+
+    const { name, username, bio, avatarUrl } = req.body || {};
+
+    if (name !== undefined) {
+        const trimmedName = typeof name === "string" ? name.trim() : "";
+        if (!trimmedName) {
+            throw new ApiError(400, "Name cannot be empty");
+        }
+        user.name = trimmedName;
+    }
+
+    if (username !== undefined) {
+        const normalizedUsername =
+            typeof username === "string" ? username.trim().toLowerCase() : "";
+        if (!normalizedUsername || !/^[a-z0-9_]{2,30}$/.test(normalizedUsername)) {
+            throw new ApiError(
+                400,
+                "Username must be 2-30 characters and use only letters, numbers, or underscores"
+            );
+        }
+
+        if (normalizedUsername !== user.username) {
+            const existingUser = await User.findOne({
+                username: normalizedUsername,
+            }).select("_id");
+            if (existingUser && existingUser._id.toString() !== user._id.toString()) {
+                throw new ApiError(409, "Username is already taken");
+            }
+            user.username = normalizedUsername;
+        }
+    }
+
+    if (bio !== undefined) {
+        const trimmedBio = typeof bio === "string" ? bio.trim() : "";
+        if (trimmedBio.length > 160) {
+            throw new ApiError(400, "Bio cannot exceed 160 characters");
+        }
+        user.bio = trimmedBio;
+    }
+
+    const previousAvatarUrl = user.avatarUrl;
+    if (req.file?.path) {
+        let uploaded;
+        try {
+            uploaded = await uploadoncloudinary(req.file.path, "image");
+        } catch (err) {
+            throw new ApiError(
+                500,
+                err?.message || "Failed to upload avatar image to Cloudinary"
+            );
+        }
+        const uploadedUrl = uploaded?.secure_url || uploaded?.url;
+        if (!uploadedUrl) {
+            throw new ApiError(500, "Failed to upload avatar image to Cloudinary");
+        }
+        user.avatarUrl = uploadedUrl;
+    } else if (typeof avatarUrl === "string") {
+        user.avatarUrl = avatarUrl.trim();
+    }
+
+    await user.save({ validateBeforeSave: false });
+
+    if (
+        req.file?.path &&
+        previousAvatarUrl &&
+        previousAvatarUrl !== user.avatarUrl &&
+        previousAvatarUrl.includes("res.cloudinary.com")
+    ) {
+        await deleteFromCloudinary(previousAvatarUrl);
+    }
+
+    const updatedUser = await User.findById(user._id).select("-password -refreshToken");
+
+    return res.status(200).json(
+        new apiresponse(
+            200,
+            { user: updatedUser },
+            "Profile updated successfully"
         )
     );
 });
@@ -291,6 +400,7 @@ const changepassword = asynchandler(async(req,res)=>{
 
 const userprofile = asynchandler(async (req, res) => {
     const userid = req.params.id;
+    assertValidObjectId(userid, "user ID");
 
     const user = await User.findById(userid).select("-password -refreshToken");
 
@@ -298,14 +408,25 @@ const userprofile = asynchandler(async (req, res) => {
         throw new ApiError(404, "User not found");
     }
 
-    const posts = await Post.find({ authorId: userid })
-        .sort({ createdAt: -1 })
-        .populate("authorId", "name username avatarUrl");
+    const [posts, followExists] = await Promise.all([
+        Post.find({ authorId: userid })
+            .sort({ createdAt: -1 })
+            .populate("authorId", "name username avatarUrl"),
+        req.user?._id && req.user._id.toString() !== userid.toString()
+            ? Follow.exists({ followerId: req.user._id, followeeId: userid })
+            : Promise.resolve(null),
+    ]);
+
+    const enrichedPosts = await enrichPostsWithUserState(posts, req.user?._id);
 
     return res.status(200).json(
         new apiresponse(
             200,
-            { user, posts },
+            {
+                user,
+                posts: enrichedPosts,
+                isFollowing: Boolean(followExists),
+            },
             "User profile fetched successfully"
         )
     );
@@ -360,6 +481,8 @@ export {
     register,
     loginuser,
     changepassword,
+    getCurrentUser,
+    updateProfile,
     userprofile,
     logout,
 

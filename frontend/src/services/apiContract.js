@@ -61,6 +61,8 @@ export const API_ENDPOINTS = {
   LOGIN: '/users/login',
   LOGOUT: '/users/logout',
   CURRENT_USER: '/users/current-user',
+  UPDATE_PROFILE: '/users/profile',
+  CHANGE_PASSWORD: '/users/changepassword',
   PROFILE: (id) => `/users/profile/${id}`,
   SUGGESTED_USERS: '/users/suggested',
   FEED: '/users/feed',
