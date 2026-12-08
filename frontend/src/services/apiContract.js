@@ -1,62 +1,13 @@
 /**
- * API Contract Documentation for Backend Developers
- * 
- * Base URL: http://localhost:8000/api/v1
- * 
- * 1. Auth & Users:
- *    POST /users/register       - Body: { username, email, password, name } -> { success: true, data: { user } }
- *    POST /users/login          - Body: { email|username, password }        -> { success: true, data: { user, accessToken } }
- *    POST /users/logout         - Headers: Bearer <token>                   -> { success: true }
- *    GET  /users/current-user   - Headers: Bearer <token>                   -> { success: true, data: { user } }
- *    GET  /users/profile/:id    - Headers: Bearer <token>                   -> { success: true, data: { user, stats } }
- *    GET  /users/suggested      - Returns array of recommended accounts    -> { success: true, data: [ { _id, username, name, avatarUrl, bio } ] }
- * 
- * 2. Posts & Feeds:
- *    GET  /posts/feed?type=for-you&cursor=<id>&limit=10
- *    GET  /posts/feed?type=following&cursor=<id>&limit=10
- *         -> Expected Response:
- *         {
- *           "success": true,
- *           "data": {
- *             "posts": [
- *               {
- *                 "_id": "6735a...",
- *                 "authorId": {
- *                   "_id": "6735...",
- *                   "username": "johndoe",
- *                   "name": "John Doe",
- *                   "avatarUrl": "https://..."
- *                 },
- *                 "content": "Exploring the new platform!",
- *                 "media": ["https://...", "https://..."],
- *                 "likeCount": 12,
- *                 "commentCount": 3,
- *                 "isLiked": false,
- *                 "isBookmarked": false,
- *                 "createdAt": "2026-11-17T12:00:00.000Z"
- *               }
- *             ],
- *             "nextCursor": "6735a...",
- *             "hasMore": true
- *           }
- *         }
- * 
- *    POST /posts                - Multipart/Form-Data or JSON: { content, media } -> { success: true, data: post }
- *    DELETE /posts/:id          - Headers: Bearer <token>                         -> { success: true }
- * 
- * 3. Interactions:
- *    POST /likes/toggle         - Body: { targetId, targetType: "post"|"comment" } -> { success: true, data: { isLiked, likeCount } }
- *    POST /posts/:id/comments   - Body: { content, parentCommentId? }              -> { success: true, data: comment }
- *    GET  /posts/:id/comments   - Query: page, limit                              -> { success: true, data: [comments] }
- *    POST /users/:id/follow     - Toggle follow user                              -> { success: true, data: { isFollowing } }
- * 
- * 4. Explore & Search:
- *    GET  /search/posts?q=...   - Full text search query
- *    GET  /search/users?q=...   - User search query
- *    GET  /explore/trending     - Returns list of trending hashtags/topics -> { success: true, data: [ { tag, count } ] }
+ * Exact API Contract matching backend/src/routes/*.js and backend/src/controller/*.js
+ * Base URL: VITE_API_BASE_URL (default: http://localhost:8000/api/v1)
+ *
+ * Standard response envelope:
+ *   { statusCode: number, data: any, message: string, success: boolean }
  */
 
 export const API_ENDPOINTS = {
+  // Auth & Users (/api/v1/users)
   REGISTER: '/users/register',
   LOGIN: '/users/login',
   LOGOUT: '/users/logout',
@@ -65,16 +16,30 @@ export const API_ENDPOINTS = {
   CHANGE_PASSWORD: '/users/changepassword',
   PROFILE: (id) => `/users/profile/${id}`,
   SUGGESTED_USERS: '/users/suggested',
-  FEED: '/users/feed',
-  POSTS: '/users/post',
-  POST_DETAIL: (id) => `/users/posts/${id}`,
-  TOGGLE_LIKE: '/likes/toggle',
-  COMMENTS: (postId) => `/posts/${postId}/comments`,
-  TOGGLE_FOLLOW: (userId) => `/users/${userId}/follow`,
-  TRENDING: '/explore/trending',
-  SEARCH_POSTS: '/search/posts',
   SEARCH_USERS: '/users/search',
-  NOTIFICATIONS: '/notifications',
-  BOOKMARKS: '/bookmarks',
-};
+  TOGGLE_FOLLOW: (userId) => `/users/${userId}/follow`,
+  FOLLOWERS: (userId) => `/users/${userId}/followers`,
+  FOLLOWING: (userId) => `/users/${userId}/following`,
 
+  // Posts & Feed (/api/v1/posts)
+  FEED: '/posts/feed',
+  POSTS: '/posts',
+  POST_DETAIL: (id) => `/posts/${id}`,
+
+  // Comments (/api/v1/posts/:postId/comments & /api/v1/comments/:commentId)
+  COMMENTS: (postId) => `/posts/${postId}/comments`,
+  COMMENT_DETAIL: (postId, commentId) => `/posts/${postId}/comments/${commentId}`,
+  COMMENT_BY_ID: (commentId) => `/comments/${commentId}`,
+
+  // Likes (/api/v1/likes)
+  TOGGLE_LIKE: '/likes/toggle',
+  LIKED_POSTS: '/likes/posts',
+  LIKES_BY_TARGET: (targetType, targetId) => `/likes/${targetType}/${targetId}`,
+
+  // Notifications (/api/v1/notifications)
+  NOTIFICATIONS: '/notifications',
+  NOTIFICATIONS_UNREAD_COUNT: '/notifications/unread-count',
+  NOTIFICATION_READ: (id) => `/notifications/${id}/read`,
+  NOTIFICATIONS_READ_ALL: '/notifications/read-all',
+  NOTIFICATION_DELETE: (id) => `/notifications/${id}`,
+};

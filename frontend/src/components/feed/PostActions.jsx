@@ -1,136 +1,161 @@
-import React, { useState } from 'react';
-import { Heart, MessageCircle, Share2, Bookmark } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Heart, MessageCircle, Share2, Check } from 'lucide-react';
 import { interactionService } from '../../services/interactionService';
-import { cn } from '../../utils/cn';
+import { useAuth } from '../../hooks/useAuth';
+import { cn, formatCount } from '../../utils/cn';
 
-export function PostActions({
-  postId,
-  initialLikes = 0,
-  initialComments = 0,
-  isLiked: initialIsLiked = false,
-  isBookmarked: initialIsBookmarked = false,
-  onCommentClick,
-}) {
-  const [likes, setLikes] = useState(initialLikes);
-  const [isLiked, setIsLiked] = useState(initialIsLiked);
-  const [isBookmarked, setIsBookmarked] = useState(initialIsBookmarked);
+export function PostActions({ post, onPostUpdated, onCommentClick, className }) {
+  const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
+
+  const [isLiked, setIsLiked] = useState(Boolean(post?.isLiked));
+  const [likeCount, setLikeCount] = useState(Number(post?.likeCount) || 0);
   const [isLiking, setIsLiking] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  useEffect(() => {
+    setIsLiked(Boolean(post?.isLiked));
+    setLikeCount(Number(post?.likeCount) || 0);
+  }, [post?._id, post?.isLiked, post?.likeCount]);
+
+  const commentCount = Number(post?.commentCount) || 0;
+
   const handleLike = async (e) => {
     e.stopPropagation();
-    if (isLiking) return;
+    if (!post?._id || isLiking) return;
 
-    // Optimistic UI update
-    const prevLikes = likes;
-    const prevIsLiked = isLiked;
-    setIsLiked(!prevIsLiked);
-    setLikes((prev) => (prevIsLiked ? Math.max(0, prev - 1) : prev + 1));
+    if (!isAuthenticated) {
+      navigate('/login');
+      return;
+    }
+
+    const prevLiked = isLiked;
+    const prevCount = likeCount;
+    const optimisticLiked = !prevLiked;
+    const optimisticCount = Math.max(0, prevCount + (optimisticLiked ? 1 : -1));
+
+    setIsLiked(optimisticLiked);
+    setLikeCount(optimisticCount);
     setIsLiking(true);
 
+    onPostUpdated?.(post._id, (current) => ({
+      ...current,
+      isLiked: optimisticLiked,
+      likeCount: optimisticCount,
+    }));
+
     try {
-      const result = await interactionService.toggleLike(postId, 'post');
-      if (result) {
-        if (typeof result.isLiked === 'boolean') setIsLiked(result.isLiked);
-        if (typeof result.likeCount === 'number') setLikes(result.likeCount);
-      }
+      const result = await interactionService.toggleLike(post._id, 'post');
+      const serverLiked =
+        typeof result?.isLiked === 'boolean' ? result.isLiked : optimisticLiked;
+      const serverCount =
+        typeof result?.likeCount === 'number' ? result.likeCount : optimisticCount;
+
+      setIsLiked(serverLiked);
+      setLikeCount(serverCount);
+      onPostUpdated?.(post._id, (current) => ({
+        ...current,
+        isLiked: serverLiked,
+        likeCount: serverCount,
+      }));
     } catch {
-      setIsLiked(prevIsLiked);
-      setLikes(prevLikes);
+      setIsLiked(prevLiked);
+      setLikeCount(prevCount);
+      onPostUpdated?.(post._id, (current) => ({
+        ...current,
+        isLiked: prevLiked,
+        likeCount: prevCount,
+      }));
     } finally {
       setIsLiking(false);
     }
   };
 
-  const handleBookmark = (e) => {
+  const handleComment = (e) => {
     e.stopPropagation();
-    setIsBookmarked((prev) => !prev);
+    if (onCommentClick) {
+      onCommentClick(e);
+    } else if (post?._id) {
+      navigate(`/post/${post._id}`);
+    }
   };
 
   const handleShare = async (e) => {
     e.stopPropagation();
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: 'NewsFeed Post',
-          url: window.location.href,
-        });
-      } catch {
-        // User cancelled share dialog
+    if (!post?._id) return;
+    const shareUrl = `${window.location.origin}/post/${post._id}`;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
       }
-    } else {
-      navigator.clipboard?.writeText(window.location.href);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Ignore clipboard permission failures gracefully
     }
   };
 
   return (
-    <div className="flex items-center justify-between mt-3 text-neutral-400 max-w-xl -ml-2 text-xs select-none">
-      {/* Comments */}
-      <button
-        type="button"
-        onClick={onCommentClick}
-        className="group flex items-center gap-1.5 p-2 rounded-full hover:text-sky-400 hover:bg-sky-500/10 transition-colors"
-        title="Reply"
-      >
-        <MessageCircle className="w-4 h-4 stroke-[1.8] group-hover:scale-105 transition-transform" />
-        {initialComments > 0 && (
-          <span className="font-mono text-xs">{initialComments}</span>
-        )}
-      </button>
-
-      {/* Like Button */}
+    <div
+      className={cn(
+        'mt-3 flex items-center justify-between max-w-sm text-zinc-500',
+        className
+      )}
+    >
       <button
         type="button"
         onClick={handleLike}
+        disabled={isLiking}
+        aria-label={isLiked ? 'Unlike post' : 'Like post'}
         className={cn(
-          'group flex items-center gap-1.5 p-2 rounded-full transition-colors',
-          isLiked
-            ? 'text-rose-500'
-            : 'hover:text-rose-500 hover:bg-rose-500/10'
+          'group inline-flex items-center gap-1.5 text-xs transition-colors py-1 -ml-1.5 px-1.5 rounded-full hover:bg-rose-500/10',
+          isLiked ? 'text-rose-500' : 'hover:text-rose-500'
         )}
-        title="Like"
       >
         <Heart
           className={cn(
-            'w-4 h-4 stroke-[1.8] transition-transform duration-150',
-            isLiked ? 'fill-rose-500 scale-110' : 'group-hover:scale-110'
+            'w-[18px] h-[18px] transition-transform duration-150 group-active:scale-125',
+            isLiked && 'fill-rose-500'
           )}
         />
-        {likes > 0 && <span className="font-mono text-xs">{likes}</span>}
+        {likeCount > 0 && (
+          <span className="tabular-nums">{formatCount(likeCount)}</span>
+        )}
       </button>
 
-      {/* Bookmark Button */}
       <button
         type="button"
-        onClick={handleBookmark}
-        className={cn(
-          'group flex items-center gap-1.5 p-2 rounded-full transition-colors',
-          isBookmarked
-            ? 'text-amber-400'
-            : 'hover:text-amber-400 hover:bg-amber-400/10'
-        )}
-        title="Save"
+        onClick={handleComment}
+        aria-label="Comments"
+        className="group inline-flex items-center gap-1.5 text-xs transition-colors py-1 px-1.5 rounded-full hover:text-sky-400 hover:bg-sky-500/10"
       >
-        <Bookmark
-          className={cn(
-            'w-4 h-4 stroke-[1.8] transition-transform duration-150',
-            isBookmarked ? 'fill-amber-400 scale-105' : 'group-hover:scale-105'
-          )}
-        />
+        <MessageCircle className="w-[18px] h-[18px]" />
+        {commentCount > 0 && (
+          <span className="tabular-nums">{formatCount(commentCount)}</span>
+        )}
       </button>
 
-      {/* Share Button */}
       <button
         type="button"
         onClick={handleShare}
-        className="group flex items-center gap-1 p-2 rounded-full hover:text-emerald-400 hover:bg-emerald-500/10 transition-colors"
-        title={copied ? 'Copied link!' : 'Share'}
+        aria-label="Copy link to post"
+        className={cn(
+          'group inline-flex items-center gap-1.5 text-xs transition-colors py-1 px-1.5 rounded-full hover:bg-emerald-500/10',
+          copied ? 'text-emerald-400' : 'hover:text-emerald-400'
+        )}
       >
-        <Share2 className="w-4 h-4 stroke-[1.8] group-hover:scale-105 transition-transform" />
-        {copied && <span className="text-[10px] text-emerald-400">Copied</span>}
+        {copied ? (
+          <>
+            <Check className="w-[18px] h-[18px]" />
+            <span>Copied</span>
+          </>
+        ) : (
+          <Share2 className="w-[18px] h-[18px]" />
+        )}
       </button>
     </div>
   );
 }
+
+export default PostActions;

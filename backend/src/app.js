@@ -48,6 +48,7 @@ app.use("/api/v1/comments", CommentRoute);
 app.use("/api/v1/notifications", NotificationRoute);
 
 // Global JSON error handling middleware for ApiError and MongoDB errors
+
 app.use((err, req, res, next) => {
     let statusCode = err.statuscode || err.statusCode || 500;
     let message = err.message || "Internal Server Error";

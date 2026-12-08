@@ -8,51 +8,40 @@ export const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 10000,
+  timeout: 15000,
 });
 
-// Request interceptor: attach bearer token if stored
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('accessToken');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+
+    // Let browser/Axios set multipart boundary automatically for FormData
+    if (config.data instanceof FormData) {
+      delete config.headers['Content-Type'];
+    }
+
     return config;
   },
   (error) => Promise.reject(error)
 );
 
-// Response interceptor: handle 401 unauthenticated and token expiration
 api.interceptors.response.use(
   (response) => response,
-  async (error) => {
-    const originalRequest = error.config;
+  (error) => {
+    const status = error.response?.status;
+    const url = error.config?.url || '';
+    const isAuthAttempt =
+      url.includes('/users/login') || url.includes('/users/register');
 
-    // Handle token refresh if 401 and not already retried
-    if (error.response?.status === 401 && !originalRequest._retry && !originalRequest.url.includes('/users/login')) {
-      originalRequest._retry = true;
-      try {
-        const refreshResponse = await axios.post(
-          `${baseURL}/users/refresh-token`,
-          {},
-          { withCredentials: true }
-        );
-        const newToken = refreshResponse.data?.data?.accessToken;
-        if (newToken) {
-          localStorage.setItem('accessToken', newToken);
-          originalRequest.headers.Authorization = `Bearer ${newToken}`;
-          return api(originalRequest);
-        }
-      } catch (refreshErr) {
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('user');
-        window.dispatchEvent(new Event('auth:unauthorized'));
-        return Promise.reject(refreshErr);
-      }
+    if (status === 401 && !isAuthAttempt) {
+      localStorage.removeItem('accessToken');
+      localStorage.removeItem('user');
+      window.dispatchEvent(new Event('auth:unauthorized'));
     }
 
     return Promise.reject(error);
   }
 );
-

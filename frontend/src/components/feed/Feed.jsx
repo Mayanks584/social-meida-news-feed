@@ -1,75 +1,87 @@
-import React, { useState } from 'react';
-import { FeedTabs } from './FeedTabs';
-import { PostComposer } from '../post/PostComposer';
+import React from 'react';
+import { RefreshCw } from 'lucide-react';
 import { PostCard } from './PostCard';
 import { FeedSkeleton } from './FeedSkeleton';
 import { EmptyFeed } from './EmptyFeed';
-import { ErrorMessage } from '../common/ErrorMessage';
-import { Loader } from '../common/Loader';
-import { useFeed } from '../../hooks/useFeed';
+import { Button } from '../common/Button';
 import { useInfiniteScroll } from '../../hooks/useInfiniteScroll';
 
-export function Feed() {
-  const [activeTab, setActiveTab] = useState('for-you');
-  const {
-    posts,
-    isLoading,
-    isLoadingMore,
-    error,
+export function Feed({
+  posts = [],
+  isLoading = false,
+  isLoadingMore = false,
+  error = null,
+  hasMore = false,
+  onLoadMore,
+  onRefresh,
+  onPostUpdated,
+  onPostDeleted,
+  feedType = 'for-you',
+  onSwitchToForYou,
+  onCompose,
+}) {
+  const sentinelRef = useInfiniteScroll({
+    onIntersect: onLoadMore,
     hasMore,
-    loadMore,
-    refresh,
-    addOptimisticPost,
-    removePost,
-  } = useFeed(activeTab);
-
-  // Connect infinite scroll intersection target
-  const scrollTargetRef = useInfiniteScroll({
-    onIntersect: loadMore,
-    hasMore,
-    isLoading: isLoadingMore,
+    isLoading: isLoading || isLoadingMore,
   });
 
+  if (isLoading && posts.length === 0) {
+    return <FeedSkeleton count={5} />;
+  }
+
+  if (error && posts.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
+        <p className="text-sm text-red-400 mb-4">{error}</p>
+        {onRefresh && (
+          <Button variant="secondary" size="sm" onClick={onRefresh}>
+            <RefreshCw className="w-4 h-4" />
+            Try again
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  if (!isLoading && posts.length === 0) {
+    return (
+      <EmptyFeed
+        feedType={feedType}
+        onSwitchToForYou={onSwitchToForYou}
+        onCompose={onCompose}
+      />
+    );
+  }
+
   return (
-    <div className="w-full">
-      {/* Sticky Tab Switcher */}
-      <FeedTabs activeTab={activeTab} onTabChange={setActiveTab} />
+    <div className="divide-y divide-zinc-800/80">
+      {posts.map((post) => (
+        <PostCard
+          key={post._id}
+          post={post}
+          onDelete={onPostDeleted}
+          onPostUpdated={onPostUpdated}
+        />
+      ))}
 
-      {/* Main Post Composer */}
-      <PostComposer onPostCreated={addOptimisticPost} />
-
-      {/* Feed Content */}
-      {isLoading ? (
-        <FeedSkeleton count={4} />
-      ) : error ? (
-        <div className="p-4">
-          <ErrorMessage
-            title="Unable to load feed"
-            message={error}
-            onRetry={refresh}
-          />
-        </div>
-      ) : posts.length === 0 ? (
-        <EmptyFeed type={activeTab} onRefresh={refresh} />
-      ) : (
-        <div className="divide-y divide-neutral-800/80">
-          {posts.map((post) => (
-            <PostCard
-              key={post._id || post.id}
-              post={post}
-              onDelete={removePost}
-            />
-          ))}
-
-          {/* Infinite Scroll Trigger & Loader */}
-          {hasMore && (
-            <div ref={scrollTargetRef} className="py-6 flex justify-center">
-              {isLoadingMore && <Loader size="sm" />}
-            </div>
+      {hasMore && (
+        <div ref={sentinelRef} className="py-6 flex justify-center">
+          {isLoadingMore ? (
+            <div className="w-5 h-5 border-2 border-sky-500 border-t-transparent rounded-full animate-spin" />
+          ) : (
+            <span className="text-xs text-zinc-600">Loading more...</span>
           )}
+        </div>
+      )}
+
+      {!hasMore && posts.length > 0 && (
+        <div className="py-8 text-center text-xs text-zinc-600">
+          You&apos;re all caught up
         </div>
       )}
     </div>
   );
 }
 
+export default Feed;

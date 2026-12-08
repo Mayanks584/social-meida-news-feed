@@ -1,128 +1,183 @@
 import React, { useState } from 'react';
-import { MoreHorizontal, Trash2 } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Trash2 } from 'lucide-react';
 import { Avatar } from '../common/Avatar';
 import { PostMedia } from './PostMedia';
 import { PostActions } from './PostActions';
-import { formatDate } from '../../utils/cn';
-import { useAuth } from '../../hooks/useAuth';
 import { postService } from '../../services/postService';
+import { useAuth } from '../../hooks/useAuth';
+import { cn, formatDate } from '../../utils/cn';
 
-export function PostCard({ post, onDelete }) {
+function renderFormattedContent(text) {
+  if (!text) return null;
+  const parts = text.split(/([@#][a-zA-Z0-9_]+)/g);
+  return parts.map((part, idx) => {
+    if (/^[@#][a-zA-Z0-9_]+$/.test(part)) {
+      return (
+        <span key={idx} className="text-sky-400 font-medium">
+          {part}
+        </span>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+export function PostCard({
+  post,
+  onDelete,
+  onPostUpdated,
+  onCommentClick,
+  isDetail = false,
+  className,
+}) {
+  const navigate = useNavigate();
   const { user } = useAuth();
-  const [showMenu, setShowMenu] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
   if (!post) return null;
 
-  const author = post.authorId || post.author || {};
-  const isOwner = user && (user._id === author._id || user._id === author.id);
+  const author =
+    typeof post.authorId === 'object' && post.authorId !== null
+      ? post.authorId
+      : post.author || {};
+  const authorId =
+    author._id || (typeof post.authorId === 'string' ? post.authorId : '');
+  const isOwner = Boolean(user?._id && authorId && user._id === authorId);
 
-  const handleDelete = async () => {
-    if (!window.confirm('Delete this post?')) return;
+  const handleCardClick = () => {
+    if (isDetail || !post._id) return;
+    navigate(`/post/${post._id}`);
+  };
+
+  const handleDelete = async (e) => {
+    e.stopPropagation();
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+
     setIsDeleting(true);
     try {
       await postService.deletePost(post._id);
-      if (onDelete) onDelete(post._id);
-    } catch (err) {
-      alert(err.response?.data?.message || 'Failed to delete post');
-    } finally {
+      onDelete?.(post._id);
+    } catch {
       setIsDeleting(false);
+      setConfirmDelete(false);
     }
   };
 
   return (
-    // ponytail: subtle border-b separator and lightweight hover highlight
-    <article className="border-b border-neutral-800/60 p-4 sm:p-4.5 transition-colors hover:bg-neutral-950/40">
-      <div className="flex gap-3 sm:gap-3.5">
-        {/* Author Avatar */}
-        <Avatar
-          src={author.avatarUrl || author.avatar}
-          name={author.name}
-          username={author.username}
-          size="md"
-          className="w-10 h-10 shrink-0 mt-0.5"
-        />
+    <article
+      onClick={handleCardClick}
+      className={cn(
+        'px-4 py-4 transition-colors',
+        !isDetail && 'cursor-pointer hover:bg-zinc-950/80',
+        isDeleting && 'opacity-50 pointer-events-none',
+        className
+      )}
+    >
+      <div className="flex gap-3">
+        <Link
+          to={authorId ? `/profile/${authorId}` : '#'}
+          onClick={(e) => e.stopPropagation()}
+          className="shrink-0"
+        >
+          <Avatar
+            src={author.avatarUrl}
+            name={author.name}
+            username={author.username}
+            size="md"
+          />
+        </Link>
 
-        {/* Post Content */}
         <div className="flex-1 min-w-0">
-          {/* Header */}
-          <div className="flex items-center justify-between leading-tight mb-1">
-            <div className="flex items-center gap-1.5 truncate">
-              <span className="font-semibold text-neutral-100 text-[15px] truncate hover:underline cursor-pointer">
-                {author.name || author.username || 'Anonymous'}
-              </span>
-              <span className="text-neutral-500 text-[13px] truncate">
-                @{author.username || 'user'}
-              </span>
-              <span className="text-neutral-600 text-xs">·</span>
-              <span className="text-neutral-500 text-[13px] whitespace-nowrap">
-                {formatDate(post.createdAt)}
-              </span>
-            </div>
-
-            {/* Post Options Menu */}
-            <div className="relative">
-              <button
-                onClick={() => setShowMenu((prev) => !prev)}
-                className="p-1.5 rounded-full text-neutral-500 hover:text-neutral-200 hover:bg-neutral-900 transition-colors"
-                aria-label="More options"
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+              <Link
+                to={authorId ? `/profile/${authorId}` : '#'}
+                onClick={(e) => e.stopPropagation()}
+                className="font-semibold text-[15px] text-white hover:underline truncate"
               >
-                <MoreHorizontal className="w-4 h-4" />
-              </button>
-
-              {showMenu && (
+                {author.name || author.username || 'User'}
+              </Link>
+              {author.username && (
+                <Link
+                  to={authorId ? `/profile/${authorId}` : '#'}
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-sm text-zinc-500 truncate"
+                >
+                  @{author.username}
+                </Link>
+              )}
+              {post.createdAt && (
                 <>
-                  <div
-                    className="fixed inset-0 z-10"
-                    onClick={() => setShowMenu(false)}
-                  />
-                  <div className="absolute right-0 top-6 z-20 w-36 rounded-xl border border-neutral-800 bg-neutral-950 p-1 shadow-2xl">
-                    {isOwner ? (
-                      <button
-                        onClick={handleDelete}
-                        disabled={isDeleting}
-                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Delete Post
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => {
-                          setShowMenu(false);
-                          alert('Report submitted to moderation');
-                        }}
-                        className="w-full text-left px-3 py-2 text-xs font-medium text-neutral-300 hover:bg-neutral-900 rounded-lg transition-colors"
-                      >
-                        Report Post
-                      </button>
-                    )}
-                  </div>
+                  <span className="text-zinc-600 text-xs">·</span>
+                  <time
+                    dateTime={post.createdAt}
+                    className="text-sm text-zinc-500 shrink-0"
+                  >
+                    {formatDate(post.createdAt)}
+                  </time>
                 </>
               )}
             </div>
+
+            {isOwner && (
+              <div
+                className="flex items-center gap-1 shrink-0"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {confirmDelete ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleDelete}
+                      disabled={isDeleting}
+                      className="text-xs font-medium px-2.5 py-1 rounded-full bg-red-500/15 text-red-400 hover:bg-red-500/25 transition-colors"
+                    >
+                      {isDeleting ? 'Deleting...' : 'Confirm'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      className="text-xs px-2 py-1 rounded-full text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleDelete}
+                    aria-label="Delete post"
+                    className="p-1.5 rounded-full text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
-          {/* Text Content */}
           {post.content && (
-            <p className="text-[15px] text-neutral-200 whitespace-pre-wrap leading-relaxed break-words mt-1 max-w-3xl">
-              {post.content}
+            <p className="mt-1 text-[15px] leading-relaxed text-zinc-100 whitespace-pre-wrap break-words">
+              {renderFormattedContent(post.content)}
             </p>
           )}
 
-          {/* Attached Media (Image grid or Video player) */}
           <PostMedia media={post.media} />
 
-          {/* Action Row */}
           <PostActions
-            postId={post._id}
-            initialLikes={post.likeCount || 0}
-            initialComments={post.commentCount || 0}
-            isLiked={post.isLiked}
-            isBookmarked={post.isBookmarked}
+            post={post}
+            onPostUpdated={onPostUpdated}
+            onCommentClick={onCommentClick}
           />
         </div>
       </div>
     </article>
   );
 }
+
+export default PostCard;

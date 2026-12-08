@@ -2,18 +2,24 @@ import { api } from './api';
 import { API_ENDPOINTS } from './apiContract';
 
 export const authService = {
-  async register(data) {
-    const response = await api.post(API_ENDPOINTS.REGISTER, data);
+  async register({ username, name, email, password }) {
+    const response = await api.post(API_ENDPOINTS.REGISTER, {
+      username,
+      name,
+      email,
+      password,
+    });
     return response.data;
   },
 
   async login(credentials) {
     const response = await api.post(API_ENDPOINTS.LOGIN, credentials);
-    if (response.data?.data?.accessToken) {
-      localStorage.setItem('accessToken', response.data.data.accessToken);
+    const { accessToken, user } = response.data?.data || {};
+    if (accessToken) {
+      localStorage.setItem('accessToken', accessToken);
     }
-    if (response.data?.data?.user) {
-      localStorage.setItem('user', JSON.stringify(response.data.data.user));
+    if (user) {
+      localStorage.setItem('user', JSON.stringify(user));
     }
     return response.data;
   },
@@ -29,10 +35,10 @@ export const authService = {
 
   async getCurrentUser() {
     const response = await api.get(API_ENDPOINTS.CURRENT_USER);
-    if (response.data?.data?.user) {
-      localStorage.setItem('user', JSON.stringify(response.data.data.user));
+    const user = response.data?.data?.user ?? null;
+    if (user) {
+      localStorage.setItem('user', JSON.stringify(user));
     }
-    return response.data?.data?.user;
+    return user;
   },
 };
-

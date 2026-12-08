@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect } from 'react';
+import React, { createContext, useState, useEffect, useCallback } from 'react';
 import { authService } from '../services/authService';
 
 export const AuthContext = createContext(null);
@@ -15,25 +15,31 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => localStorage.getItem('accessToken'));
   const [isLoading, setIsLoading] = useState(true);
 
+  const refreshUser = useCallback(async () => {
+    const freshUser = await authService.getCurrentUser();
+    if (freshUser) {
+      setUser(freshUser);
+    }
+    return freshUser;
+  }, []);
+
   useEffect(() => {
+    let cancelled = false;
+
     async function verifyAuth() {
       if (token) {
         try {
           const freshUser = await authService.getCurrentUser();
-          if (freshUser) setUser(freshUser);
-        } catch {
-          // If getCurrentUser is not implemented or fails, keep existing saved user
-          const saved = localStorage.getItem('user');
-          if (saved) {
-            try {
-              setUser(JSON.parse(saved));
-            } catch {
-              setUser(null);
-            }
+          if (!cancelled && freshUser) {
+            setUser(freshUser);
           }
+        } catch {
+          // Handled by api.js 401 interceptor if unauthorized; keep fallback if network error
         }
       }
-      setIsLoading(false);
+      if (!cancelled) {
+        setIsLoading(false);
+      }
     }
 
     verifyAuth();
@@ -44,53 +50,55 @@ export function AuthProvider({ children }) {
     };
 
     window.addEventListener('auth:unauthorized', handleUnauthorized);
-    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('auth:unauthorized', handleUnauthorized);
+    };
   }, [token]);
 
-  const login = async (credentials) => {
+  const login = useCallback(async (credentials) => {
     const res = await authService.login(credentials);
-    const loggedUser = res?.data?.user;
-    const accessToken = res?.data?.accessToken;
+    const loggedUser = res?.data?.user ?? null;
+    const accessToken = res?.data?.accessToken ?? null;
     if (loggedUser) setUser(loggedUser);
     if (accessToken) setToken(accessToken);
     return res;
-  };
+  }, []);
 
-  const register = async (userData) => {
-    const res = await authService.register(userData);
-    return res;
-  };
+  const register = useCallback(async (userData) => {
+    return await authService.register(userData);
+  }, []);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     await authService.logout();
     setUser(null);
     setToken(null);
-  };
+  }, []);
 
-  const updateUser = (nextUser) => {
+  const updateUser = useCallback((nextUser) => {
     setUser(nextUser);
     if (nextUser) {
       localStorage.setItem('user', JSON.stringify(nextUser));
     } else {
       localStorage.removeItem('user');
     }
-  };
+  }, []);
 
   return (
     <AuthContext.Provider
       value={{
         user,
         token,
-        isAuthenticated: !!user,
+        isAuthenticated: Boolean(user),
         isLoading,
         login,
         register,
         logout,
         updateUser,
+        refreshUser,
       }}
     >
       {children}
     </AuthContext.Provider>
   );
 }
-

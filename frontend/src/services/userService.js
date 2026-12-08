@@ -7,19 +7,29 @@ export const userService = {
     return response.data?.data;
   },
 
-  async getSuggestedUsers() {
-    const response = await api.get(API_ENDPOINTS.SUGGESTED_USERS);
-    return response.data?.data || [];
+  async updateProfile(profileData) {
+    const isFormData = profileData instanceof FormData;
+    const response = await api.patch(API_ENDPOINTS.UPDATE_PROFILE, profileData, {
+      timeout: isFormData ? 60000 : 15000,
+    });
+    const updatedUser = response.data?.data?.user;
+    if (updatedUser) {
+      localStorage.setItem('user', JSON.stringify(updatedUser));
+    }
+    return updatedUser;
   },
 
-  async getTrending() {
-    const response = await api.get(API_ENDPOINTS.TRENDING);
-    return response.data?.data || [];
+  async changePassword({ oldpassword, newpassword }) {
+    const response = await api.post(API_ENDPOINTS.CHANGE_PASSWORD, {
+      oldpassword,
+      newpassword,
+    });
+    return response.data;
   },
 
-  async searchPosts(query) {
-    const response = await api.get(API_ENDPOINTS.SEARCH_POSTS, {
-      params: { q: query },
+  async getSuggestedUsers(limit = 5) {
+    const response = await api.get(API_ENDPOINTS.SUGGESTED_USERS, {
+      params: { limit },
     });
     return response.data?.data || [];
   },
@@ -31,21 +41,17 @@ export const userService = {
     return response.data?.data || [];
   },
 
-  async updateProfile(profileData) {
-    const isFormData = profileData instanceof FormData;
-    const response = await api.patch(API_ENDPOINTS.UPDATE_PROFILE, profileData, {
-      headers: isFormData ? { 'Content-Type': 'multipart/form-data' } : {},
-      timeout: isFormData ? 60000 : 10000,
+  async getFollowers(userId, { page = 1, limit = 20 } = {}) {
+    const response = await api.get(API_ENDPOINTS.FOLLOWERS(userId), {
+      params: { page, limit },
     });
-    return response.data?.data?.user;
+    return response.data?.data || { followers: [], pagination: { page, limit, totalCount: 0, hasMore: false } };
   },
 
-  async changePassword({ oldpassword, newpassword }) {
-    const response = await api.post(API_ENDPOINTS.CHANGE_PASSWORD, {
-      oldpassword,
-      newpassword,
+  async getFollowing(userId, { page = 1, limit = 20 } = {}) {
+    const response = await api.get(API_ENDPOINTS.FOLLOWING(userId), {
+      params: { page, limit },
     });
-    return response.data;
+    return response.data?.data || { following: [], pagination: { page, limit, totalCount: 0, hasMore: false } };
   },
 };
-

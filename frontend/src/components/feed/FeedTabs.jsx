@@ -1,46 +1,44 @@
 import React from 'react';
 import { cn } from '../../utils/cn';
 
-export function FeedTabs({ activeTab, onTabChange }) {
-  return (
-    <div className="sticky top-0 z-20 flex border-b border-neutral-800/80 bg-black/75 backdrop-blur-md">
-      <button
-        onClick={() => onTabChange('for-you')}
-        className="relative flex-1 py-3.5 text-center text-sm font-medium transition-colors hover:bg-neutral-900/30"
-      >
-        <span
-          className={cn(
-            'inline-block transition-colors font-medium text-[15px]',
-            activeTab === 'for-you'
-              ? 'text-neutral-100 font-bold'
-              : 'text-neutral-500 hover:text-neutral-300'
-          )}
-        >
-          For You
-        </span>
-        {activeTab === 'for-you' && (
-          <div className="absolute bottom-0 left-1/2 h-[3px] w-14 -translate-x-1/2 rounded-full bg-white transition-all duration-200" />
-        )}
-      </button>
+const TABS = [
+  { id: 'for-you', label: 'For You' },
+  { id: 'following', label: 'Following' },
+];
 
-      <button
-        onClick={() => onTabChange('following')}
-        className="relative flex-1 py-3.5 text-center text-sm font-medium transition-colors hover:bg-neutral-900/30"
-      >
-        <span
-          className={cn(
-            'inline-block transition-colors font-medium text-[15px]',
-            activeTab === 'following'
-              ? 'text-neutral-100 font-bold'
-              : 'text-neutral-500 hover:text-neutral-300'
-          )}
-        >
-          Following
-        </span>
-        {activeTab === 'following' && (
-          <div className="absolute bottom-0 left-1/2 h-[3px] w-14 -translate-x-1/2 rounded-full bg-white transition-all duration-200" />
-        )}
-      </button>
+export function FeedTabs({ activeTab = 'for-you', onTabChange, className }) {
+  return (
+    <div
+      className={cn(
+        'sticky top-0 z-20 bg-black/80 backdrop-blur-md border-b border-zinc-800',
+        className
+      )}
+    >
+      <div className="grid grid-cols-2">
+        {TABS.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => onTabChange?.(tab.id)}
+              className={cn(
+                'relative flex items-center justify-center py-3.5 text-sm font-semibold transition-colors hover:bg-zinc-900/60',
+                isActive ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
+              )}
+              aria-selected={isActive}
+              role="tab"
+            >
+              <span>{tab.label}</span>
+              {isActive && (
+                <span className="absolute bottom-0 h-0.5 w-14 rounded-full bg-sky-500" />
+              )}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
+
+export default FeedTabs;

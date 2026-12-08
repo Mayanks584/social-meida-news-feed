@@ -33,24 +33,20 @@ export function useFeed(feedType = 'for-you') {
           signal: abortControllerRef.current.signal,
         });
 
-        const fetchedPosts = Array.isArray(data.posts) ? data.posts : [];
-        setPosts((prev) => (cursor && !isRefresh ? [...prev, ...fetchedPosts] : fetchedPosts));
-        setNextCursor(data.nextCursor || null);
-        setHasMore(Boolean(data.hasMore));
+        const fetchedPosts = Array.isArray(data?.posts) ? data.posts : [];
+        setPosts((prev) =>
+          cursor && !isRefresh ? [...prev, ...fetchedPosts] : fetchedPosts
+        );
+        setNextCursor(data?.nextCursor || null);
+        setHasMore(Boolean(data?.hasMore));
         setError(null);
       } catch (err) {
         if (err.name !== 'CanceledError' && err.code !== 'ERR_CANCELED') {
-          // If backend doesn't have feed endpoint yet, don't block the UI
-          if (err.response?.status === 404) {
-            setPosts([]);
-            setError(null);
-          } else {
-            setError(
-              err.response?.data?.message ||
-                err.message ||
-                'Unable to connect to the feed service. Please ensure the backend is running.'
-            );
-          }
+          setError(
+            err.response?.data?.message ||
+              err.message ||
+              'Unable to load feed. Please ensure the backend is running.'
+          );
         }
       } finally {
         setIsLoading(false);
@@ -110,4 +106,3 @@ export function useFeed(feedType = 'for-you') {
     removePost,
   };
 }
-

@@ -8,7 +8,7 @@ export function cn(...inputs) {
 export function formatDate(timestamp) {
   if (!timestamp) return '';
   const date = new Date(timestamp);
-  if (isNaN(date.getTime())) return '';
+  if (Number.isNaN(date.getTime())) return '';
 
   const now = new Date();
   const diffInSeconds = Math.floor((now - date) / 1000);
@@ -21,6 +21,16 @@ export function formatDate(timestamp) {
   const diffInDays = Math.floor(diffInHours / 24);
   if (diffInDays < 7) return `${diffInDays}d`;
 
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(date.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+  });
 }
 
+export function formatCount(count) {
+  const num = Number(count) || 0;
+  if (num < 1000) return String(num);
+  if (num < 1_000_000) return `${(num / 1000).toFixed(1).replace(/\.0$/, '')}K`;
+  return `${(num / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+}

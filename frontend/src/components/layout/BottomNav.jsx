@@ -1,44 +1,78 @@
-import React from 'react';
-import { NavLink } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import { Home, Compass, Bell, Bookmark, User } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import { notificationService } from '../../services/notificationService';
 import { cn } from '../../utils/cn';
 
-// ponytail: responsive mobile dock navigation
 export function BottomNav() {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  const location = useLocation();
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const fetchUnreadCount = useCallback(async () => {
+    if (!isAuthenticated) {
+      setUnreadCount(0);
+      return;
+    }
+    try {
+      const count = await notificationService.getUnreadCount();
+      setUnreadCount(typeof count === 'number' ? count : 0);
+    } catch {
+      // Ignore transient errors
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    fetchUnreadCount();
+  }, [fetchUnreadCount, location.pathname]);
+
+  useEffect(() => {
+    const handleUpdate = () => fetchUnreadCount();
+    window.addEventListener('notifications:updated', handleUpdate);
+    return () => window.removeEventListener('notifications:updated', handleUpdate);
+  }, [fetchUnreadCount]);
+
+  const userId = user?._id || user?.id;
 
   const items = [
-    { path: '/', icon: Home, label: 'Home' },
+    { path: '/', icon: Home, label: 'Home', end: true },
     { path: '/explore', icon: Compass, label: 'Explore' },
-    { path: '/notifications', icon: Bell, label: 'Alerts' },
-    { path: '/bookmarks', icon: Bookmark, label: 'Saved' },
+    { path: '/notifications', icon: Bell, label: 'Notifications', showBadge: true },
+    { path: '/bookmarks', icon: Bookmark, label: 'Bookmarks' },
     {
-      path: user ? `/profile/${user._id || user.id}` : '/login',
+      path: userId ? `/profile/${userId}` : '/login',
       icon: User,
       label: 'Profile',
     },
   ];
 
   return (
-    <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-black/90 backdrop-blur-lg border-t border-neutral-800/80 flex justify-around items-center h-14 px-2 select-none">
+    <nav
+      aria-label="Mobile navigation"
+      className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-black/90 backdrop-blur-lg border-t border-zinc-800 flex justify-around items-center h-14 px-2 select-none"
+    >
       {items.map((item) => {
         const Icon = item.icon;
         return (
           <NavLink
             key={item.label}
             to={item.path}
+            end={item.end}
+            aria-label={item.label}
             className={({ isActive }) =>
               cn(
-                'flex flex-col items-center justify-center p-2 rounded-full transition-all duration-150',
-                isActive
-                  ? 'text-white scale-110 font-bold'
-                  : 'text-neutral-500 hover:text-neutral-300'
+                'relative flex items-center justify-center p-2.5 rounded-full transition-colors',
+                isActive ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
               )
             }
-            aria-label={item.label}
           >
-            <Icon className="w-5 h-5 stroke-[2]" />
+            <div className="relative">
+              <Icon className="w-5 h-5 stroke-[2]" />
+              {item.showBadge && unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-sky-500 ring-2 ring-black" />
+              )}
+            </div>
           </NavLink>
         );
       })}

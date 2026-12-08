@@ -7,6 +7,7 @@ import { Explore } from './pages/Explore';
 import { Notifications } from './pages/Notifications';
 import { Bookmarks } from './pages/Bookmarks';
 import { Profile } from './pages/Profile';
+import { PostDetail } from './pages/PostDetail';
 import { Settings } from './pages/Settings';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
@@ -62,6 +63,14 @@ export function App() {
             }
           />
           <Route
+            path="/post/:id"
+            element={
+              <Layout>
+                <PostDetail />
+              </Layout>
+            }
+          />
+          <Route
             path="/settings"
             element={
               <Layout>
@@ -79,4 +88,3 @@ export function App() {
 }
 
 export default App;
-

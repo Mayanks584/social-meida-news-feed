@@ -1,40 +1,67 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { X, Film } from 'lucide-react';
+import { cn } from '../../utils/cn';
 
-export function MediaPreview({ files = [], onRemove }) {
-  if (!files || files.length === 0) return null;
+export function MediaPreview({ items = [], onRemove, className }) {
+  if (!Array.isArray(items) || items.length === 0) return null;
 
   return (
-    <div className="flex flex-wrap gap-2 mt-3">
-      {files.map((item, index) => {
-        const isVideo = item.file.type.startsWith('video');
+    <div
+      className={cn(
+        'mt-3 grid gap-2',
+        items.length === 1
+          ? 'grid-cols-1'
+          : items.length === 2
+            ? 'grid-cols-2'
+            : 'grid-cols-2 sm:grid-cols-3',
+        className
+      )}
+    >
+      {items.map((item, index) => {
+        const isVideo =
+          item.type?.startsWith('video/') ||
+          item.file?.type?.startsWith('video/');
 
         return (
           <div
-            key={index}
-            className="relative group rounded-xl overflow-hidden border border-neutral-800 bg-neutral-900 w-24 h-24 sm:w-28 sm:h-28"
+            key={item.id || `${item.url}-${index}`}
+            className={cn(
+              'relative group overflow-hidden rounded-xl bg-zinc-900 border border-zinc-800',
+              items.length === 1 ? 'max-h-80' : 'aspect-square'
+            )}
           >
             {isVideo ? (
-              <video
-                src={item.preview}
-                className="w-full h-full object-cover"
-              />
+              <div className="relative w-full h-full bg-black">
+                <video
+                  src={item.url}
+                  controls
+                  muted
+                  playsInline
+                  className="w-full h-full object-cover"
+                />
+                <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/70 text-[11px] text-zinc-200 border border-zinc-700/60 pointer-events-none">
+                  <Film className="w-3 h-3" />
+                  Video
+                </span>
+              </div>
             ) : (
               <img
-                src={item.preview}
-                alt="Upload preview"
+                src={item.url}
+                alt={item.file?.name || `Upload preview ${index + 1}`}
                 className="w-full h-full object-cover"
               />
             )}
 
-            <button
-              type="button"
-              onClick={() => onRemove(index)}
-              className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/75 text-white hover:bg-black transition-colors"
-              aria-label="Remove media"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            {onRemove && (
+              <button
+                type="button"
+                onClick={() => onRemove(item.id ?? index)}
+                aria-label="Remove media"
+                className="absolute top-2 right-2 p-1.5 rounded-full bg-black/75 text-white hover:bg-black border border-zinc-700/70 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         );
       })}
@@ -42,3 +69,4 @@ export function MediaPreview({ files = [], onRemove }) {
   );
 }
 
+export default MediaPreview;

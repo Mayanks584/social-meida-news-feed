@@ -1,110 +1,167 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Rss, AlertCircle } from 'lucide-react';
-import { Button } from '../components/common/Button';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Eye, EyeOff, Sparkles, ArrowLeft, AlertCircle } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import { Button } from '../components/common/Button';
 
 export function Login() {
-  const [emailOrUsername, setEmailOrUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const { login } = useAuth();
+
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const successMessage = location.state?.message || '';
+  const fromPath = location.state?.from?.pathname || '/';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!emailOrUsername.trim() || !password) return;
+    setError('');
 
-    setIsLoading(true);
-    setError(null);
+    const trimmed = identifier.trim();
+    if (!trimmed) {
+      setError('Please enter your email or username.');
+      return;
+    }
+    if (!password) {
+      setError('Please enter your password.');
+      return;
+    }
 
+    setIsSubmitting(true);
     try {
-      const payload = emailOrUsername.includes('@')
-        ? { email: emailOrUsername.trim(), password }
-        : { username: emailOrUsername.trim(), password };
+      const credentials = trimmed.includes('@')
+        ? { email: trimmed, password }
+        : { username: trimmed.toLowerCase(), password };
 
-      await login(payload);
-      navigate('/');
+      await login(credentials);
+      navigate(fromPath, { replace: true });
     } catch (err) {
-      setError(
+      const msg =
         err.response?.data?.message ||
-          'Failed to sign in. Please verify your credentials and backend server.'
-      );
+        err.message ||
+        'Invalid credentials. Please try again.';
+      setError(msg);
     } finally {
-      setIsLoading(false);
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-black flex items-center justify-center p-4">
-      <div className="w-full max-w-sm rounded-3xl border border-neutral-800 bg-neutral-950/80 p-8 shadow-2xl">
-        <div className="text-center mb-6">
-          <div className="w-12 h-12 mx-auto mb-3 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center text-neutral-100">
-            <Rss className="w-6 h-6" />
+    <div className="min-h-screen bg-black text-white flex flex-col justify-center items-center px-4 py-10">
+      <div className="w-full max-w-md">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-2 text-sm text-zinc-400 hover:text-white transition-colors mb-6"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to feed
+        </Link>
+
+        <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-6 sm:p-8 shadow-2xl shadow-black/60">
+          <div className="flex items-center gap-3 mb-6">
+            <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center">
+              <Sparkles className="w-5 h-5 text-sky-400" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-white">Sign in</h1>
+              <p className="text-xs text-zinc-400">Welcome back to the conversation</p>
+            </div>
           </div>
-          <h1 className="text-xl font-bold text-neutral-100">Sign in to NewsFeed</h1>
-          <p className="text-xs text-neutral-400 mt-1">
-            Stay up to date with topics and discussions
+
+          {successMessage && (
+            <div className="mb-5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
+              {successMessage}
+            </div>
+          )}
+
+          {error && (
+            <div
+              role="alert"
+              className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-400" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            <div>
+              <label
+                htmlFor="login-identifier"
+                className="block text-xs font-medium text-zinc-300 mb-1.5"
+              >
+                Email or username
+              </label>
+              <input
+                id="login-identifier"
+                type="text"
+                autoComplete="username"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="you@example.com or @username"
+                className="w-full rounded-xl bg-black border border-zinc-800 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-colors"
+                disabled={isSubmitting}
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="login-password"
+                className="block text-xs font-medium text-zinc-300 mb-1.5"
+              >
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full rounded-xl bg-black border border-zinc-800 px-3.5 py-2.5 pr-10 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-colors"
+                  disabled={isSubmitting}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute inset-y-0 right-0 px-3 flex items-center text-zinc-500 hover:text-zinc-300 transition-colors"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              isLoading={isSubmitting}
+              className="w-full mt-2"
+            >
+              Sign in
+            </Button>
+          </form>
+
+          <p className="mt-6 text-center text-sm text-zinc-400">
+            Don&apos;t have an account?{' '}
+            <Link
+              to="/register"
+              className="font-semibold text-sky-400 hover:text-sky-300 transition-colors"
+            >
+              Create account
+            </Link>
           </p>
         </div>
-
-        {error && (
-          <div className="mb-4 flex items-center gap-2 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-xs text-red-400">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-neutral-400 mb-1.5">
-              Email or Username
-            </label>
-            <input
-              type="text"
-              required
-              value={emailOrUsername}
-              onChange={(e) => setEmailOrUsername(e.target.value)}
-              placeholder="e.g. ishu or user@domain.com"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-sm text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-neutral-700"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-neutral-400 mb-1.5">
-              Password
-            </label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-sm text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-neutral-700"
-            />
-          </div>
-
-          <Button
-            type="submit"
-            variant="primary"
-            size="md"
-            isLoading={isLoading}
-            className="w-full mt-2 font-semibold"
-          >
-            Sign In
-          </Button>
-        </form>
-
-        <p className="text-xs text-neutral-500 text-center mt-6">
-          Don't have an account?{' '}
-          <Link to="/register" className="text-neutral-200 underline font-medium">
-            Create account
-          </Link>
-        </p>
       </div>
     </div>
   );
 }
 
+export default Login;

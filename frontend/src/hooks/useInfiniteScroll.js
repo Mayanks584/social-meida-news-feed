@@ -8,7 +8,7 @@ export function useInfiniteScroll({ onIntersect, hasMore, isLoading }) {
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting) {
+        if (entries[0]?.isIntersecting) {
           onIntersect();
         }
       },
@@ -24,9 +24,9 @@ export function useInfiniteScroll({ onIntersect, hasMore, isLoading }) {
       if (currentTarget) {
         observer.unobserve(currentTarget);
       }
+      observer.disconnect();
     };
   }, [onIntersect, hasMore, isLoading]);
 
   return targetRef;
 }
-

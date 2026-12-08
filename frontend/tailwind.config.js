@@ -1,21 +1,18 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx}",
+    './index.html',
+    './src/**/*.{js,ts,jsx,tsx}',
   ],
   darkMode: 'class',
   theme: {
     extend: {
       colors: {
-        border: 'hsl(var(--border))',
-        background: 'hsl(var(--background))',
-        foreground: 'hsl(var(--foreground))',
         surface: {
-          DEFAULT: '#0a0a0a',
-          hover: '#141414',
-          subtle: '#181818',
-          border: '#262626',
+          DEFAULT: '#09090b',
+          hover: '#18181b',
+          subtle: '#121215',
+          border: '#27272a',
         },
       },
       fontFamily: {
@@ -34,4 +31,3 @@ export default {
   },
   plugins: [],
 };
-

@@ -1,42 +1,44 @@
 import React from 'react';
-import { Newspaper, Users, RefreshCw } from 'lucide-react';
+import { Sparkles, Users } from 'lucide-react';
 import { Button } from '../common/Button';
 
-// ponytail: clean editorial empty state without fake items
-export function EmptyFeed({ type = 'for-you', onRefresh }) {
-  const isFollowing = type === 'following';
+export function EmptyFeed({ feedType = 'for-you', onSwitchToForYou, onCompose }) {
+  const isFollowing = feedType === 'following';
 
   return (
-    <div className="text-center py-20 px-6 max-w-sm mx-auto select-none">
-      <div className="w-12 h-12 mx-auto mb-4 rounded-2xl bg-neutral-900 border border-neutral-800 flex items-center justify-center text-neutral-400">
-        {isFollowing ? (
-          <Users className="w-6 h-6 stroke-[1.6]" />
-        ) : (
-          <Newspaper className="w-6 h-6 stroke-[1.6]" />
-        )}
+    <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
+      <div className="w-12 h-12 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400 mb-4">
+        {isFollowing ? <Users className="w-6 h-6" /> : <Sparkles className="w-6 h-6" />}
       </div>
 
-      <h3 className="text-[16px] font-bold text-neutral-100 mb-1.5">
-        {isFollowing ? 'No posts from followed accounts' : 'Welcome to your news feed'}
+      <h3 className="text-lg font-semibold text-white mb-1.5">
+        {isFollowing ? 'Your Following feed is quiet' : 'No posts yet'}
       </h3>
 
-      <p className="text-xs text-neutral-400 mb-6 leading-relaxed">
+      <p className="text-sm text-zinc-400 max-w-sm mb-6 leading-relaxed">
         {isFollowing
-          ? 'When creators you follow publish updates or articles, they will appear here in chronological order.'
-          : 'Posts will appear here as soon as they are published by creators on the network.'}
+          ? 'Follow people from For You or Explore to see their latest posts and updates here.'
+          : 'Be the first to share a thought, photo, or video with the community.'}
       </p>
 
-      {onRefresh && (
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={onRefresh}
-          className="text-xs px-4 py-2 font-medium"
-        >
-          <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
-          Refresh Feed
-        </Button>
-      )}
+      <div className="flex items-center gap-3">
+        {isFollowing && onSwitchToForYou && (
+          <Button variant="primary" size="md" onClick={onSwitchToForYou}>
+            Browse For You
+          </Button>
+        )}
+        {onCompose && (
+          <Button
+            variant={isFollowing ? 'secondary' : 'primary'}
+            size="md"
+            onClick={onCompose}
+          >
+            Create Post
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
+
+export default EmptyFeed;
