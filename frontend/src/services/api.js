@@ -1,6 +1,27 @@
 import axios from 'axios';
 
-const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
+export function normalizeApiBaseUrl(rawUrl) {
+  const value = String(rawUrl || '').trim();
+  if (!value) {
+    return 'http://localhost:8000/api/v1';
+  }
+
+  const trimmed = value.replace(/\/+$/, '');
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      if (!parsed.pathname || parsed.pathname === '/') {
+        return `${trimmed}/api/v1`;
+      }
+    } catch {
+      return trimmed;
+    }
+  }
+
+  return trimmed;
+}
+
+const baseURL = normalizeApiBaseUrl(import.meta.env?.VITE_API_BASE_URL);
 
 export const api = axios.create({
   baseURL,
@@ -8,7 +29,7 @@ export const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 15000,
+  timeout: 45000,
 });
 
 api.interceptors.request.use(

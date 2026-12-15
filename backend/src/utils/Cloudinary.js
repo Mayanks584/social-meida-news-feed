@@ -12,17 +12,31 @@ dotenv.config({
     path: path.resolve(__dirname, "../../.env"),
 });
 
+const configureCloudinary = () => {
+    const cloudName = process.env.CLOUD_NAME;
+    const apiKey = process.env.CLOUD_API_KEY;
+    const apiSecret = process.env.CLOUD_API_SECRET;
+
+    if (!cloudName || !apiKey || !apiSecret) {
+        throw new Error(
+            "Cloudinary configuration is incomplete. Set CLOUD_NAME, CLOUD_API_KEY, and CLOUD_API_SECRET."
+        );
+    }
+
+    cloudinary.config({
+        cloud_name: cloudName,
+        api_key: apiKey,
+        api_secret: apiSecret,
+    });
+};
+
 const uploadoncloudinary = async (localfilepath, resourceType = "auto") => {
     try {
         if (!localfilepath) {
             return null;
         }
 
-        cloudinary.config({
-            cloud_name: process.env.CLOUD_NAME,
-            api_key: process.env.CLOUD_API_KEY,
-            api_secret: process.env.CLOUD_API_SECRET,
-        });
+        configureCloudinary();
 
         const options = {
             resource_type: resourceType,
@@ -57,11 +71,7 @@ const deleteFromCloudinary = async (mediaUrl) => {
     try {
         if (!mediaUrl) return null;
 
-        cloudinary.config({
-            cloud_name: process.env.CLOUD_NAME,
-            api_key: process.env.CLOUD_API_KEY,
-            api_secret: process.env.CLOUD_API_SECRET,
-        });
+        configureCloudinary();
 
         const resourceType = mediaUrl.includes("/video/upload/") ? "video" : "image";
         const match = mediaUrl.match(/\/upload\/(?:v\d+\/)?(.+?)(?:\.[^.]+)?$/);

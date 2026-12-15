@@ -1,6 +1,7 @@
 import express from "express"
 import cors from 'cors'
 import cookieParser from "cookie-parser"
+import mongoose from "mongoose"
 import path from "path"
 import { fileURLToPath } from "url"
 import UserRoute from "./routes/user.route.js";
@@ -8,28 +9,62 @@ import PostRoute from "./routes/post.route.js";
 import LikeRoute from "./routes/like.route.js";
 import CommentRoute from "./routes/comment.route.js";
 import NotificationRoute from "./routes/notification.route.js";
+import { ApiError } from "./utils/apierror.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const normalizeOrigin = (origin = "") => origin.trim().replace(/\/+$/, "");
+
+export function parseAllowedOrigins(rawCors = process.env.CORS || process.env.CORS_ORIGIN || "") {
+    return String(rawCors)
+        .split(",")
+        .map(normalizeOrigin)
+        .filter(Boolean);
+}
+
+const matchesOriginPattern = (origin, pattern) => {
+    if (pattern === "*") return true;
+    if (!pattern.includes("*")) return origin === pattern;
+    const escaped = pattern
+        .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+        .replace(/\*/g, "[^/]+");
+    return new RegExp(`^${escaped}$`).test(origin);
+};
+
+export function isOriginAllowed(origin, options = {}) {
+    if (!origin) return true;
+
+    const normalized = normalizeOrigin(origin);
+    const isProduction = (options.nodeEnv ?? process.env.NODE_ENV) === "production";
+    const configured = options.allowedOrigins ?? parseAllowedOrigins();
+
+    if (!isProduction && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized)) {
+        return true;
+    }
+
+    if (configured.some((pattern) => matchesOriginPattern(normalized, pattern))) {
+        return true;
+    }
+
+    return !isProduction && configured.length === 0;
+}
+
 const app = express()
 
-
-const allowedOrigins = [
-    process.env.CORS,
-    "http://localhost:3000"
-].filter(Boolean);
+app.set("trust proxy", 1);
 
 app.use(cors({
     origin: function (origin, callback) {
-        if (!origin || allowedOrigins.includes(origin) || origin.startsWith("http://localhost:")) {
+        if (isOriginAllowed(origin)) {
             callback(null, true);
         } else {
-            callback(null, true);
+            callback(new ApiError(403, `Origin ${origin} not allowed by CORS`));
         }
     },
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     credentials: true,
+    optionsSuccessStatus: 204,
 }));
 
 app.use(express.json());
@@ -38,6 +73,28 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.resolve(__dirname, "../public")));
 
 app.use(cookieParser());
+
+const DB_STATES = {
+    0: "disconnected",
+    1: "connected",
+    2: "connecting",
+    3: "disconnecting",
+};
+
+const healthHandler = (_req, res) => {
+    const database = DB_STATES[mongoose.connection.readyState] || "unknown";
+    return res.status(200).json({
+        status: "ok",
+        service: "newsfeed-backend",
+        database,
+        uptime: Math.round(process.uptime()),
+        timestamp: new Date().toISOString(),
+    });
+};
+
+app.get("/", healthHandler);
+app.get("/health", healthHandler);
+app.get("/api/v1/health", healthHandler);
 
 
 

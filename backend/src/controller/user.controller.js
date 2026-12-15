@@ -83,6 +83,19 @@ import { uploadoncloudinary, deleteFromCloudinary } from "../utils/Cloudinary.js
 
     */
 
+export const getCookieOptions = (req) => {
+    const isHttps =
+        process.env.NODE_ENV === "production" ||
+        req?.secure ||
+        req?.headers?.["x-forwarded-proto"] === "https";
+
+    return {
+        httpOnly: true,
+        secure: Boolean(isHttps),
+        sameSite: isHttps ? "none" : "lax",
+    };
+};
+
 const generateAccessAndRefreshToken = async (userId) => {
     try {
         const user = await User.findById(userId);
@@ -199,10 +212,7 @@ const loginuser = asynchandler(async(req,res)=>{
 
     const loggedInUser = await User.findById(user._id).select("-password -refreshToken");
 
-    const options = {
-        httpOnly: true,
-        secure: true,
-    };
+    const options = getCookieOptions(req);
 
     return res
         .status(200)
@@ -455,10 +465,7 @@ const logout = asynchandler(async(req,res)=>{
         }
     )
 
-    const options = {
-        httpOnly:true,
-        secure:true
-    }
+    const options = getCookieOptions(req);
 
     return res
         .status(200)

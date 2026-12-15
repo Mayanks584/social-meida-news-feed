@@ -11,6 +11,10 @@ frontend/.env
 dist/
 build/
 
+# Temporary uploads
+backend/public/temp/*
+!backend/public/temp/.gitkeep
+
 # Skills and agent metadata
 skills-lock.json
 gravitas

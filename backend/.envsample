@@ -1,10 +1,13 @@
-MONGODB_URI="sdfgfhddsfdfghjghfgdsadfgmdfghjmnjhgxc"
+PORT=8000
+NODE_ENV=development
+MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/<db_name>
+CORS=http://localhost:3000
 
-cloud.name=sdfdgfg
+ACCESS_TOKEN_SECRET=replace-with-a-long-random-secret
+ACCESS_TOKEN_EXPIRY=1d
+REFRESH_TOKEN_SECRET=replace-with-another-long-random-secret
+REFRESH_TOKEN_EXPIRY=15d
 
-
-Clound.api.key=sfdgfddfdfdgfd
-
-cloud.api_scret=sadgfhddsfdgfg
-
-CORS=SDFGH
+CLOUD_NAME=your-cloudinary-cloud-name
+CLOUD_API_KEY=your-cloudinary-api-key
+CLOUD_API_SECRET=your-cloudinary-api-secret
