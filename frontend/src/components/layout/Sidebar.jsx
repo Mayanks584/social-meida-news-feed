@@ -84,13 +84,13 @@ export function Sidebar() {
           <NavLink
             to="/"
             className="flex items-center gap-3 p-2.5 xl:px-3 rounded-full text-white hover:bg-zinc-900 transition-colors mb-1 group"
-            aria-label="Pulse Home"
+            aria-label="NewsFeed Home"
           >
             <div className="w-9 h-9 rounded-xl bg-sky-500 text-white flex items-center justify-center shadow-sm shadow-sky-500/20 group-hover:scale-105 transition-transform">
               <Zap className="w-5 h-5 fill-current" />
             </div>
             <span className="hidden xl:inline text-xl font-bold tracking-tight text-white">
-              Pulse
+              NewsFeed
             </span>
           </NavLink>
 

@@ -215,7 +215,7 @@ export function RightSidebar() {
           <span>·</span>
           <span>Accessibility</span>
         </div>
-        <p>© 2026 Pulse</p>
+        <p>© 2026 NewsFeed</p>
       </footer>
     </div>
   );
