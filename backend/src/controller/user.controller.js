@@ -1,16 +1,13 @@
 import { ApiError } from "../utils/apierror.js";
 import { apiresponse } from "../utils/apiresponse.js";
 import { asynchandler } from "../utils/asynchandler.js";
-
-
-
-
 import { User } from "../model/user.model.js";
 import { Post } from "../model/post.model.js";
 import { Follow } from "../model/follow.model.js";
 import { assertValidObjectId } from "../utils/validation.js";
 import { enrichPostsWithUserState } from "../utils/postEnrichment.js";
-import { uploadoncloudinary, deleteFromCloudinary } from "../utils/Cloudinary.js";
+import { uploadToMinio, deleteFromMinio } from "../utils/minio.js";
+import { cleanupTempFiles } from "../middleware/multer.js";
 
 // const registeruser = asynchandler(async (req,res)=> {
 
@@ -281,92 +278,99 @@ const getCurrentUser = asynchandler(async (req, res) => {
 });
 
 const updateProfile = asynchandler(async (req, res) => {
-    const userId = req.user?._id;
-    const user = await User.findById(userId);
+    try {
+        const userId = req.user?._id;
+        const user = await User.findById(userId);
 
-    if (!user) {
-        throw new ApiError(404, "User not found");
-    }
-
-    const { name, username, bio, avatarUrl } = req.body || {};
-
-    if (name !== undefined) {
-        const trimmedName = typeof name === "string" ? name.trim() : "";
-        if (!trimmedName) {
-            throw new ApiError(400, "Name cannot be empty");
-        }
-        user.name = trimmedName;
-    }
-
-    if (username !== undefined) {
-        const normalizedUsername =
-            typeof username === "string" ? username.trim().toLowerCase() : "";
-        if (!normalizedUsername || !/^[a-z0-9_]{2,30}$/.test(normalizedUsername)) {
-            throw new ApiError(
-                400,
-                "Username must be 2-30 characters and use only letters, numbers, or underscores"
-            );
+        if (!user) {
+            throw new ApiError(404, "User not found");
         }
 
-        if (normalizedUsername !== user.username) {
-            const existingUser = await User.findOne({
-                username: normalizedUsername,
-            }).select("_id");
-            if (existingUser && existingUser._id.toString() !== user._id.toString()) {
-                throw new ApiError(409, "Username is already taken");
+        const { name, username, bio, avatarUrl } = req.body || {};
+
+        if (name !== undefined) {
+            const trimmedName = typeof name === "string" ? name.trim() : "";
+            if (!trimmedName) {
+                throw new ApiError(400, "Name cannot be empty");
             }
-            user.username = normalizedUsername;
+            user.name = trimmedName;
         }
-    }
 
-    if (bio !== undefined) {
-        const trimmedBio = typeof bio === "string" ? bio.trim() : "";
-        if (trimmedBio.length > 160) {
-            throw new ApiError(400, "Bio cannot exceed 160 characters");
+        if (username !== undefined) {
+            const normalizedUsername =
+                typeof username === "string" ? username.trim().toLowerCase() : "";
+            if (!normalizedUsername || !/^[a-z0-9_]{2,30}$/.test(normalizedUsername)) {
+                throw new ApiError(
+                    400,
+                    "Username must be 2-30 characters and use only letters, numbers, or underscores"
+                );
+            }
+
+            if (normalizedUsername !== user.username) {
+                const existingUser = await User.findOne({
+                    username: normalizedUsername,
+                }).select("_id");
+                if (existingUser && existingUser._id.toString() !== user._id.toString()) {
+                    throw new ApiError(409, "Username is already taken");
+                }
+                user.username = normalizedUsername;
+            }
         }
-        user.bio = trimmedBio;
-    }
 
-    const previousAvatarUrl = user.avatarUrl;
-    if (req.file?.path) {
-        let uploaded;
-        try {
-            uploaded = await uploadoncloudinary(req.file.path, "image");
-        } catch (err) {
-            throw new ApiError(
-                500,
-                err?.message || "Failed to upload avatar image to Cloudinary"
-            );
+        if (bio !== undefined) {
+            const trimmedBio = typeof bio === "string" ? bio.trim() : "";
+            if (trimmedBio.length > 160) {
+                throw new ApiError(400, "Bio cannot exceed 160 characters");
+            }
+            user.bio = trimmedBio;
         }
-        const uploadedUrl = uploaded?.secure_url || uploaded?.url;
-        if (!uploadedUrl) {
-            throw new ApiError(500, "Failed to upload avatar image to Cloudinary");
+
+        const previousAvatarUrl = user.avatarUrl;
+        if (req.file?.path) {
+            let uploaded;
+            try {
+                uploaded = await uploadToMinio(req.file.path, {
+                    mimetype: req.file.mimetype,
+                    originalName: req.file.originalname,
+                    folder: "avatars",
+                });
+            } catch (err) {
+                throw new ApiError(
+                    500,
+                    err?.message || "Failed to upload avatar image to object storage"
+                );
+            }
+            const uploadedUrl = uploaded?.url;
+            if (!uploadedUrl) {
+                throw new ApiError(500, "Failed to upload avatar image to object storage");
+            }
+            user.avatarUrl = uploadedUrl;
+        } else if (typeof avatarUrl === "string") {
+            user.avatarUrl = avatarUrl.trim();
         }
-        user.avatarUrl = uploadedUrl;
-    } else if (typeof avatarUrl === "string") {
-        user.avatarUrl = avatarUrl.trim();
+
+        await user.save({ validateBeforeSave: false });
+
+        if (
+            req.file?.path &&
+            previousAvatarUrl &&
+            previousAvatarUrl !== user.avatarUrl
+        ) {
+            await deleteFromMinio(previousAvatarUrl);
+        }
+
+        const updatedUser = await User.findById(user._id).select("-password -refreshToken");
+
+        return res.status(200).json(
+            new apiresponse(
+                200,
+                { user: updatedUser },
+                "Profile updated successfully"
+            )
+        );
+    } finally {
+        cleanupTempFiles(req.file);
     }
-
-    await user.save({ validateBeforeSave: false });
-
-    if (
-        req.file?.path &&
-        previousAvatarUrl &&
-        previousAvatarUrl !== user.avatarUrl &&
-        previousAvatarUrl.includes("res.cloudinary.com")
-    ) {
-        await deleteFromCloudinary(previousAvatarUrl);
-    }
-
-    const updatedUser = await User.findById(user._id).select("-password -refreshToken");
-
-    return res.status(200).json(
-        new apiresponse(
-            200,
-            { user: updatedUser },
-            "Profile updated successfully"
-        )
-    );
 });
 
 // const usernameprofilenamechange=asynchandler(async(req,res)=>{

@@ -10,7 +10,8 @@ import { ApiError } from "../utils/apierror.js";
 import { apiresponse } from "../utils/apiresponse.js";
 import { asynchandler } from "../utils/asynchandler.js";
 import { Post } from "../model/post.model.js";
-import { uploadoncloudinary, deleteFromCloudinary } from "../utils/Cloudinary.js";
+import { uploadToMinio, deleteFromMinio } from "../utils/minio.js";
+import { cleanupTempFiles } from "../middleware/multer.js";
 import User from "../model/user.model.js";
 import { Like } from "../model/like.model.js";
 import { Comment } from "../model/comment.model.js";
@@ -23,6 +24,7 @@ import { notifyMentionedUsers } from "../utils/notification.helper.js";
 
 const newpostandvideo = asynchandler(async (req, res) => {
     const content = typeof req.body.content === "string" ? req.body.content : "";
+    const trimmedContent = content?.trim() || "";
 
     // 1. Files extract karna (multer fields se 'media', 'post' ya 'content')
     let filesToUpload = [];
@@ -38,48 +40,65 @@ const newpostandvideo = asynchandler(async (req, res) => {
         }
     }
 
-    // 2. Cloudinary pe upload karke URLs nikalna
-    const mediaUrls = [];
-    for (const file of filesToUpload) {
-        const resourceType = file.mimetype?.startsWith("video/") ? "video" : "auto";
-        try {
-            const cloudinaryResponse = await uploadoncloudinary(file.path, resourceType);
-            if (cloudinaryResponse?.secure_url || cloudinaryResponse?.url) {
-                mediaUrls.push(cloudinaryResponse.secure_url || cloudinaryResponse.url);
-            }
-        } catch (err) {
-            throw new ApiError(
-                500,
-                err?.message ||
-                    err?.error?.message ||
-                    "Failed to upload image/video to Cloudinary. Please check Cloudinary configuration."
-            );
-        }
+    if (filesToUpload.length > 4) {
+        cleanupTempFiles(filesToUpload);
+        throw new ApiError(400, "A post can have at most 4 media items");
     }
 
-    if (filesToUpload.length > 0 && mediaUrls.length === 0) {
-        throw new ApiError(500, "Failed to upload image/video to Cloudinary. Please check Cloudinary configuration.");
-    }
-
-    const trimmedContent = content?.trim() || "";
-
-    // 3. Validation: kam se kam content ya media me se ek hona zaroori hai
-    if (!trimmedContent && mediaUrls.length === 0) {
-        throw new ApiError(400, "At least content or media (image/video) is required");
-    }
-
-    // 4. User ID check (auth middleware se req.user milega)
+    // 2. Auth & payload validation before uploading media
     const authorId = req.user?._id;
     if (!authorId) {
+        cleanupTempFiles(filesToUpload);
         throw new ApiError(401, "User must be logged in to create a post");
     }
 
-    // 5. Database me post create karna
-    const newPost = await Post.create({
-        authorId,
-        content: trimmedContent,
-        media: mediaUrls,
-    });
+    if (!trimmedContent && filesToUpload.length === 0) {
+        throw new ApiError(400, "At least content or media (image/video) is required");
+    }
+
+    // 3. MinIO pe upload karke URLs nikalna
+    const mediaUrls = [];
+    try {
+        for (const file of filesToUpload) {
+            const uploaded = await uploadToMinio(file.path, {
+                mimetype: file.mimetype,
+                originalName: file.originalname,
+                folder: "posts",
+            });
+            if (uploaded?.url) {
+                mediaUrls.push(uploaded.url);
+            }
+        }
+    } catch (err) {
+        cleanupTempFiles(filesToUpload);
+        await Promise.allSettled(mediaUrls.map((url) => deleteFromMinio(url)));
+        throw new ApiError(
+            500,
+            err?.message ||
+                "Failed to upload image/video to object storage. Please check MinIO configuration."
+        );
+    }
+
+    if (filesToUpload.length > 0 && mediaUrls.length === 0) {
+        cleanupTempFiles(filesToUpload);
+        throw new ApiError(
+            500,
+            "Failed to upload image/video to object storage. Please check MinIO configuration."
+        );
+    }
+
+    // 4. Database me post create karna
+    let newPost;
+    try {
+        newPost = await Post.create({
+            authorId,
+            content: trimmedContent,
+            media: mediaUrls,
+        });
+    } catch (err) {
+        await Promise.allSettled(mediaUrls.map((url) => deleteFromMinio(url)));
+        throw err;
+    }
 
     if (!newPost) {
         throw new ApiError(500, "Something went wrong while creating the post");
@@ -286,7 +305,7 @@ const deletepost = asynchandler(async(req,res)=>{
     }
 
     for(const url of findpost.media || []){
-        await deleteFromCloudinary(url);
+        await deleteFromMinio(url);
     }
 
     const postComments = await Comment.find({ postId: findpost._id }).select("_id").lean();

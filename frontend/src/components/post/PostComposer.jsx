@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ImagePlus, AlertCircle } from 'lucide-react';
+import { ImagePlus, AlertCircle, Loader2 } from 'lucide-react';
 import { Avatar } from '../common/Avatar';
 import { Button } from '../common/Button';
 import { MediaPreview } from './MediaPreview';
@@ -8,7 +8,28 @@ import { useAuth } from '../../hooks/useAuth';
 import { cn } from '../../utils/cn';
 
 const MAX_CHARS = 500;
-const MAX_FILES = 5;
+const MAX_FILES = 4;
+const MAX_FILE_SIZE_MB = 100;
+const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+const SUPPORTED_MEDIA_EXTENSIONS =
+  /\.(jpe?g|png|gif|webp|avif|bmp|mp4|webm|mov|m4v|ogg|mkv)$/i;
+const VIDEO_EXTENSIONS = /\.(mp4|webm|mov|m4v|ogg|mkv)$/i;
+
+function isSupportedMediaFile(file) {
+  if (!file) return false;
+  if (file.type) {
+    return file.type.startsWith('image/') || file.type.startsWith('video/');
+  }
+  return SUPPORTED_MEDIA_EXTENSIONS.test(file.name || '');
+}
+
+function isVideoFile(file) {
+  if (!file) return false;
+  if (file.type) {
+    return file.type.startsWith('video/');
+  }
+  return VIDEO_EXTENSIONS.test(file.name || '');
+}
 
 export function PostComposer({
   onPostCreated,
@@ -37,11 +58,13 @@ export function PostComposer({
 
   const remainingChars = MAX_CHARS - content.length;
   const isOverLimit = remainingChars < 0;
+  const hasMedia = mediaItems.length > 0;
+  const hasVideo = mediaItems.some((item) => isVideoFile(item.file));
   const canSubmit =
     isAuthenticated &&
     !isSubmitting &&
     !isOverLimit &&
-    (content.trim().length > 0 || mediaItems.length > 0);
+    (content.trim().length > 0 || hasMedia);
 
   const handleFileSelect = (e) => {
     const selected = Array.from(e.target.files || []);
@@ -55,10 +78,40 @@ export function PostComposer({
       return;
     }
 
-    const accepted = selected.slice(0, availableSlots);
-    if (selected.length > availableSlots) {
-      setError(`Only the first ${availableSlots} file(s) were added (max ${MAX_FILES}).`);
+    const validFiles = [];
+    const validationErrors = [];
+
+    for (const file of selected) {
+      if (!isSupportedMediaFile(file)) {
+        validationErrors.push(
+          `"${file.name}" is not a supported image or video file.`
+        );
+        continue;
+      }
+
+      if (file.size > MAX_FILE_SIZE_BYTES) {
+        const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+        validationErrors.push(
+          `"${file.name}" (${sizeMb}MB) exceeds the ${MAX_FILE_SIZE_MB}MB limit.`
+        );
+        continue;
+      }
+
+      validFiles.push(file);
     }
+
+    const accepted = validFiles.slice(0, availableSlots);
+    if (validFiles.length > availableSlots) {
+      validationErrors.push(
+        `Only the first ${availableSlots} file(s) were added (max ${MAX_FILES} per post).`
+      );
+    }
+
+    if (validationErrors.length > 0) {
+      setError(validationErrors.join(' '));
+    }
+
+    if (accepted.length === 0) return;
 
     const newItems = accepted.map((file, idx) => ({
       id: `${Date.now()}-${idx}-${file.name}`,
@@ -108,9 +161,13 @@ export function PostComposer({
       setMediaItems([]);
       onPostCreated?.(createdPost);
     } catch (err) {
+      const fallbackMessage =
+        err.response?.status === 413
+          ? `Uploaded media exceeds the ${MAX_FILE_SIZE_MB}MB size limit.`
+          : err.message;
       setError(
         err.response?.data?.message ||
-          err.message ||
+          fallbackMessage ||
           'Failed to publish post. Please try again.'
       );
     } finally {
@@ -150,12 +207,33 @@ export function PostComposer({
             className="w-full resize-none bg-transparent text-[15px] text-white placeholder:text-zinc-500 focus:outline-none leading-relaxed"
           />
 
-          <MediaPreview items={mediaItems} onRemove={handleRemoveMedia} />
+          <MediaPreview
+            items={mediaItems}
+            onRemove={isSubmitting ? undefined : handleRemoveMedia}
+          />
+
+          {isSubmitting && hasMedia && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-2.5 flex items-center gap-2 text-xs text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded-xl px-3 py-2"
+            >
+              <Loader2 className="w-4 h-4 shrink-0 animate-spin text-sky-400" />
+              <span>
+                {hasVideo
+                  ? 'Uploading video... Larger videos may take a moment.'
+                  : 'Uploading media...'}
+              </span>
+            </div>
+          )}
 
           {error && (
-            <div className="mt-2.5 flex items-center gap-2 text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">
+            <div
+              role="alert"
+              className="mt-2.5 flex items-center gap-2 text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2"
+            >
               <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
+              <span className="break-words">{error}</span>
             </div>
           )}
 
@@ -182,6 +260,9 @@ export function PostComposer({
                   Media{mediaItems.length > 0 ? ` (${mediaItems.length}/${MAX_FILES})` : ''}
                 </span>
               </button>
+              <span className="hidden sm:inline text-[11px] text-zinc-500">
+                Max {MAX_FILES} · {MAX_FILE_SIZE_MB}MB each
+              </span>
             </div>
 
             <div className="flex items-center gap-3">
@@ -207,7 +288,7 @@ export function PostComposer({
                 isLoading={isSubmitting}
                 disabled={!canSubmit}
               >
-                Post
+                {isSubmitting ? (hasMedia ? 'Uploading...' : 'Posting...') : 'Post'}
               </Button>
             </div>
           </div>

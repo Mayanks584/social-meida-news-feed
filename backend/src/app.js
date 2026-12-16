@@ -9,6 +9,8 @@ import PostRoute from "./routes/post.route.js";
 import LikeRoute from "./routes/like.route.js";
 import CommentRoute from "./routes/comment.route.js";
 import NotificationRoute from "./routes/notification.route.js";
+import MediaRoute from "./routes/media.route.js";
+import { cleanupTempFiles } from "./middleware/multer.js";
 import { ApiError } from "./utils/apierror.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -103,10 +105,26 @@ app.use("/api/v1/posts", PostRoute);
 app.use("/api/v1/likes", LikeRoute);
 app.use("/api/v1/comments", CommentRoute);
 app.use("/api/v1/notifications", NotificationRoute);
+app.use("/api/v1/media", MediaRoute);
+
+function cleanupRequestTempFiles(req) {
+    const candidates = [];
+    if (req?.file) candidates.push(req.file);
+    if (Array.isArray(req?.files)) {
+        candidates.push(...req.files);
+    } else if (req?.files && typeof req.files === "object") {
+        for (const group of Object.values(req.files)) {
+            if (Array.isArray(group)) candidates.push(...group);
+        }
+    }
+    cleanupTempFiles(candidates);
+}
 
 // Global JSON error handling middleware for ApiError and MongoDB errors
 
 app.use((err, req, res, next) => {
+    cleanupRequestTempFiles(req);
+
     let statusCode = err.statuscode || err.statusCode || 500;
     let message = err.message || "Internal Server Error";
 
@@ -116,6 +134,13 @@ app.use((err, req, res, next) => {
         message = `Duplicate value for ${field}.`;
     } else if (err.name === "ValidationError" || err.name === "CastError") {
         statusCode = 400;
+    } else if (err.name === "MulterError") {
+        if (err.code === "LIMIT_FILE_SIZE") {
+            statusCode = 413;
+            message = "File size exceeds the 100MB upload limit.";
+        } else {
+            statusCode = 400;
+        }
     }
 
     return res.status(statusCode).json({
