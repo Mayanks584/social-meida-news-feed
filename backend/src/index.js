@@ -11,6 +11,7 @@ dotenv.config({
 });
 import { app } from "./app.js"
 import connectDb from "./database/database.js";
+import { runMigration } from "../scripts/migrate-media-to-minio.js";
 
 const REQUIRED_ENV_VARS = [
     "MONGODB_URI",
@@ -35,6 +36,31 @@ connectDb()
 
     const server = app.listen(PORT, "0.0.0.0", () => {
         console.log(`Server is running on port ${PORT}`);
+
+        if (
+            String(process.env.AUTO_MIGRATE_MEDIA_ON_START || "")
+                .trim()
+                .toLowerCase() === "true"
+        ) {
+            void (async () => {
+                try {
+                    console.log("AUTO_MIGRATE_MEDIA_ON_START=true: starting background media migration...");
+                    const result = await runMigration({ reuseConnection: true });
+                    console.log("Startup media migration summary:", {
+                        postsUpdated: result?.stats?.postsUpdated ?? 0,
+                        usersUpdated: result?.stats?.usersUpdated ?? 0,
+                        uploaded: result?.stats?.uploaded ?? 0,
+                        reusedExistingMinio: result?.stats?.reusedExistingMinio ?? 0,
+                        failedCount: result?.stats?.failedCount ?? 0,
+                    });
+                } catch (error) {
+                    console.error(
+                        "Startup media migration failed (server stays up):",
+                        error
+                    );
+                }
+            })();
+        }
     });
 
     const shutdown = async (signal) => {

@@ -1,4 +1,4 @@
-import test, { before, after, beforeEach, afterEach } from "node:test";
+import test, { before, after, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
@@ -7,6 +7,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import express from "express";
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 import multer from "multer";
 
 import { app } from "../src/app.js";
@@ -31,6 +32,7 @@ import {
   setMinioClient,
   uploadToMinio,
 } from "../src/utils/minio.js";
+import { runMigration } from "../scripts/migrate-media-to-minio.js";
 import { createInMemoryStore } from "./helpers/mockDb.js";
 
 process.env.ACCESS_TOKEN_SECRET =
@@ -748,4 +750,153 @@ test("Post and User profile controllers upload to MinIO, enforce max 4 media ite
   assert.match(secondAvatarUrl, /^\/api\/v1\/media\/avatars\/.+\.webp$/);
   assert.equal(storage.objects.has(extractMinioKey(firstAvatarUrl)), false);
   assert.equal(storage.objects.has(extractMinioKey(secondAvatarUrl)), true);
+});
+
+test("runMigration supports reuseConnection without disconnecting and keeps CLI connect/disconnect lifecycle", async () => {
+  const storage = createMockMinioStorage();
+  storage.client.putObject = async (_bucket, key, buffer, _size, metaData = {}) => {
+    const data = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+    storage.objects.set(key, {
+      data,
+      contentType: metaData["Content-Type"] || "application/octet-stream",
+      etag: `etag-${storage.objects.size + 1}`,
+    });
+    return { etag: `etag-${storage.objects.size}` };
+  };
+  storage.client.listObjectsV2 = (_bucket, prefix) =>
+    (async function* () {
+      for (const [key, obj] of storage.objects.entries()) {
+        if (key.startsWith(prefix)) {
+          yield { name: key, size: obj.data.length };
+        }
+      }
+    })();
+  setMinioClient(storage.client);
+
+  alice.avatarUrl = "https://res.cloudinary.com/demo/image/upload/v1/avatar.png";
+  await alice.save();
+
+  const legacyPost = await Post.create({
+    authorId: alice._id,
+    content: "Legacy cloudinary post",
+    media: [
+      "https://res.cloudinary.com/demo/image/upload/v1/photo.jpg",
+      "/api/v1/media/posts/already-migrated.png",
+    ],
+  });
+
+  const originalEnv = { ...process.env };
+  const originalFetch = globalThis.fetch;
+  const originalReadyState = mongoose.connection.readyState;
+  const backupPaths = [];
+
+  const postUpdateMock = mock.method(Post, "updateOne", async (filter, update) => {
+    const doc = db.collections
+      .get(Post)
+      .find((item) => String(item._id) === String(filter._id));
+    if (!doc) return { matchedCount: 0, modifiedCount: 0 };
+    Object.assign(doc, update.$set || {});
+    return { matchedCount: 1, modifiedCount: 1 };
+  });
+  const userUpdateMock = mock.method(User, "updateOne", async (filter, update) => {
+    const doc = db.collections
+      .get(User)
+      .find((item) => String(item._id) === String(filter._id));
+    if (!doc) return { matchedCount: 0, modifiedCount: 0 };
+    Object.assign(doc, update.$set || {});
+    return { matchedCount: 1, modifiedCount: 1 };
+  });
+  const connectMock = mock.method(mongoose, "connect", async () => mongoose.connection);
+  const disconnectMock = mock.method(mongoose, "disconnect", async () => {});
+
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("avatar.png")) {
+      return new Response(Buffer.from("fake-png-bytes"), {
+        status: 200,
+        headers: { "content-type": "image/png" },
+      });
+    }
+    if (String(url).includes("photo.jpg")) {
+      return new Response(Buffer.from("fake-jpg-bytes"), {
+        status: 200,
+        headers: { "content-type": "image/jpeg" },
+      });
+    }
+    return originalFetch(url);
+  };
+
+  try {
+    // 1) reuseConnection: true runs without MONGODB_URI, connect, or disconnect
+    delete process.env.MONGODB_URI;
+    mongoose.connection.readyState = 0;
+
+    const firstRun = await runMigration({ reuseConnection: true });
+    if (firstRun.backupPath) backupPaths.push(firstRun.backupPath);
+
+    assert.equal(connectMock.mock.callCount(), 0);
+    assert.equal(disconnectMock.mock.callCount(), 0);
+    assert.equal(firstRun.stats.uploaded, 2);
+    assert.equal(firstRun.stats.postsUpdated, 1);
+    assert.equal(firstRun.stats.usersUpdated, 1);
+    assert.equal(firstRun.stats.postMediaSkippedMinio, 1);
+
+    const updatedPost = await Post.findById(legacyPost._id).lean();
+    const updatedAlice = await User.findById(alice._id).lean();
+    assert.match(updatedPost.media[0], /^\/api\/v1\/media\/posts\/migrated-.*\.jpg$/);
+    assert.equal(updatedPost.media[1], "/api/v1/media/posts/already-migrated.png");
+    assert.match(updatedAlice.avatarUrl, /^\/api\/v1\/media\/avatars\/migrated-.*\.png$/);
+
+    // 2) Second run with reuseConnection: true is idempotent
+    const secondRun = await runMigration({ reuseConnection: true });
+    if (secondRun.backupPath) backupPaths.push(secondRun.backupPath);
+    assert.equal(secondRun.stats.uploaded, 0);
+    assert.equal(secondRun.stats.postsUpdated, 0);
+    assert.equal(secondRun.stats.usersUpdated, 0);
+    assert.equal(connectMock.mock.callCount(), 0);
+    assert.equal(disconnectMock.mock.callCount(), 0);
+
+    // 3) Already-connected Mongoose (readyState === 1) skips connect & disconnect even when reuseConnection is omitted
+    mongoose.connection.readyState = 1;
+    const readyStateRun = await runMigration({ dryRun: true });
+    assert.equal(readyStateRun.dryRun, true);
+    assert.equal(connectMock.mock.callCount(), 0);
+    assert.equal(disconnectMock.mock.callCount(), 0);
+
+    // 4) CLI default (reuseConnection: false, readyState: 0) connects and always disconnects in finally
+    mongoose.connection.readyState = 0;
+    process.env.MONGODB_URI = "mongodb://127.0.0.1:27017/newsfeed-test";
+    const cliRun = await runMigration({ dryRun: true });
+    assert.equal(cliRun.dryRun, true);
+    assert.equal(connectMock.mock.callCount(), 1);
+    assert.equal(disconnectMock.mock.callCount(), 1);
+
+    // Even when bucketExists fails, CLI mode still disconnects in finally
+    setMinioClient({
+      ...storage.client,
+      async bucketExists() {
+        throw new Error("MinIO unavailable");
+      },
+    });
+    await assert.rejects(() => runMigration({ dryRun: true }), /MinIO unavailable/);
+    assert.equal(connectMock.mock.callCount(), 2);
+    assert.equal(disconnectMock.mock.callCount(), 2);
+  } finally {
+    mongoose.connection.readyState = originalReadyState;
+    globalThis.fetch = originalFetch;
+    for (const key of Object.keys(process.env)) {
+      if (!(key in originalEnv)) {
+        delete process.env[key];
+      }
+    }
+    for (const [key, val] of Object.entries(originalEnv)) {
+      process.env[key] = val;
+    }
+    postUpdateMock.mock.restore();
+    userUpdateMock.mock.restore();
+    connectMock.mock.restore();
+    disconnectMock.mock.restore();
+    for (const filePath of backupPaths) {
+      fs.rmSync(filePath, { force: true });
+    }
+  }
 });

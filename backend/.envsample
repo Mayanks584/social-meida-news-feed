@@ -8,6 +8,16 @@ ACCESS_TOKEN_EXPIRY=1d
 REFRESH_TOKEN_SECRET=replace-with-another-long-random-secret
 REFRESH_TOKEN_EXPIRY=15d
 
-CLOUD_NAME=your-cloudinary-cloud-name
-CLOUD_API_KEY=your-cloudinary-api-key
-CLOUD_API_SECRET=your-cloudinary-api-secret
+# MinIO object storage (local compose default: deploy/compose.minio.yml)
+MINIO_ENDPOINT=127.0.0.1
+MINIO_PORT=9000
+MINIO_USE_SSL=false
+MINIO_ACCESS_KEY=your-minio-access-key
+MINIO_SECRET_KEY=your-minio-secret-key
+MINIO_BUCKET=newsfeed-media
+MEDIA_PUBLIC_BASE_URL=/api/v1/media
+
+# Legacy Cloudinary credentials (optional / deprecated)
+# CLOUD_NAME=your-cloudinary-cloud-name
+# CLOUD_API_KEY=your-cloudinary-api-key
+# CLOUD_API_SECRET=your-cloudinary-api-secret

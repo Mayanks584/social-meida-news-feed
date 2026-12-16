@@ -11,6 +11,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package*.json ./
 COPY src ./src
 COPY public ./public
+COPY scripts ./scripts
 
 RUN mkdir -p /app/public/temp && chown -R node:node /app
 USER node
